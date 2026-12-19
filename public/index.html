@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backseat car player</title>
+<meta name="description" content="A prototype in-car video player for a car's web browser, paired with a phone remote by QR code. The car screen shows a large dark player and a QR code; the phone picks a clip, plays, pauses, seeks and sets who is watching. A driver mode blurs the picture so only sound plays. Similar to screen casting or a TV remote app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1a0f1f;--panel:#25172b;--line:#3a2742;--ink:#fff;--mute:#b8a8c4;--rose:#ff8fa3;--dusk:#8f7aa8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;font-weight:300;line-height:1.05;margin:0}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:0 18px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--rose);outline-offset:2px}
+button.go{background:var(--rose);color:#1a0f1f;border-color:var(--rose);font-weight:600}
+.hide{display:none!important}
+.note{color:var(--mute);font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#car{min-height:100vh;display:grid;grid-template-rows:auto 1fr auto}
+#car header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px}
+#car header b{font:500 20px "Inter Tight",sans-serif;letter-spacing:.01em}
+#dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--dusk);margin-right:8px}
+#dot.on{background:#7ee0a2}
+#stage{position:relative;margin:0 20px;border-radius:18px;overflow:hidden;background:#000;min-height:60vh}
+#screen{position:absolute;inset:0;width:100%;height:100%;display:block}
+#src{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
+.layer{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
+#pairing{background:radial-gradient(circle at 70% 30%,#3a1f3f,#120a15 70%);grid-template-columns:minmax(0,1fr) auto;gap:40px;text-align:start;padding:40px clamp(24px,6vw,80px)}
+#pairing h1{font-size:clamp(34px,5vw,56px)}
+#pairing p{color:var(--mute);max-width:46ch}
+#code{font:500 44px "Inter Tight",sans-serif;letter-spacing:.18em;color:var(--rose);margin-top:18px}
+#qr{background:#fff;padding:16px;border-radius:16px;width:248px;height:248px}
+#qr svg{width:216px;height:216px;display:block}
+#driverveil{background:rgba(26,15,31,.55);backdrop-filter:blur(2px)}
+#driverveil div{max-width:30ch}
+#driverveil h2{font-size:36px;margin-bottom:8px}
+#soundgate h2{font-size:30px;margin-bottom:16px}
+#bar{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:14px 20px 20px}
+#prog{flex:1 1 240px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+#prog i{display:block;height:100%;width:0;background:var(--rose)}
+#title{font-weight:500}
+@media(max-width:700px){#pairing{grid-template-columns:1fr;justify-items:center;text-align:center}}
+</style>
+<main id="car">
+  <header>
+    <b>Backseat</b>
+    <span class="note"><span id="dot"></span><span id="link">Waiting for phone</span></span>
+  </header>
+  <section id="stage">
+    <canvas id="screen"></canvas>
+    <video id="src" playsinline preload="auto"></video>
+    <div id="pairing" class="layer">
+      <div>
+        <h1>Scan to use your phone as the remote</h1>
+        <p>Open the camera on your phone and point it at the code. Pick something to watch and say who is watching.</p>
+        <div id="code">····</div>
+        <p class="note">Prototype. Plays sample clips only. <a href="#remote" id="iamphone" style="color:var(--rose)">On a phone? Use it as the remote</a>. <button id="local" type="button">Play a sample here</button></p>
+      </div>
+      <div id="qr" aria-label="Pairing QR code"></div>
+    </div>
+    <div id="driverveil" class="layer hide">
+      <div><h2>Audio only</h2><p class="note" style="font-size:16px">The driver is watching, so the picture is hidden. Switch to passenger on the phone when parked.</p></div>
+    </div>
+    <div id="soundgate" class="layer hide" style="background:rgba(0,0,0,.6)">
+      <div><h2>Tap to start playback</h2><button class="go" id="gate" type="button">Start</button></div>
+    </div>
+  </section>
+  <footer id="bar">
+    <span id="title">Nothing playing</span>
+    <div id="prog"><i></i></div>
+    <span id="time" class="note">0:00 / 0:00</span>
+    <span id="who" class="note"></span>
+  </footer>
+</main>
+
+<style>
+#phone{max-width:520px;margin:0 auto;padding:20px 16px 40px}
+#phone h1{font-size:34px;margin:6px 0 4px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:16px}
+.clip{display:flex;align-items:center;gap:14px;width:100%;text-align:start;padding:10px;margin-top:8px;height:auto}
+.clip span:first-child{width:72px;height:44px;border-radius:8px;flex:none}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.row button{flex:1 1 0}
+input[type=range]{width:100%;accent-color:var(--rose);height:44px}
+input[type=text]{width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line);background:#120a15;padding:0 14px;font-size:20px;letter-spacing:.2em;text-transform:lowercase}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.seg button[aria-pressed=true]{background:var(--rose);color:#1a0f1f;border-color:var(--rose);font-weight:600}
+#ask{position:fixed;inset:0;background:rgba(10,5,12,.8);display:grid;place-items:center;padding:16px}
+#ask .card{max-width:420px;width:100%}
+</style>
+<main id="phone" class="hide">
+  <p class="note"><span id="pdot"></span><span id="plink">Connecting…</span></p>
+  <h1>Remote</h1>
+  <div id="codebox" class="card hide">
+    <label for="codein">Code on the car screen</label>
+    <input id="codein" type="text" maxlength="4" autocomplete="off" inputmode="text">
+    <div class="row"><button class="go" id="codego" type="button">Connect</button></div>
+  </div>
+  <div class="card">
+    <strong>Who is watching?</strong>
+    <div class="seg">
+      <button type="button" id="m-pass" aria-pressed="false">Passenger</button>
+      <button type="button" id="m-drv" aria-pressed="true">I'm driving</button>
+    </div>
+    <p class="note" style="margin:8px 0 0">Driver mode hides the picture and plays sound only.</p>
+  </div>
+  <div class="card">
+    <strong>Library</strong>
+    <div id="lib"></div>
+    <p class="note" style="margin:8px 0 0">Sample test clips made for this prototype.</p>
+  </div>
+  <div class="card">
+    <div id="ptitle">Nothing playing</div>
+    <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position">
+    <div class="row">
+      <button type="button" id="back">−10s</button>
+      <button type="button" class="go" id="toggle">Play</button>
+      <button type="button" id="fwd">+10s</button>
+    </div>
+    <label class="note" for="vol" style="display:block;margin-top:12px">Volume</label>
+    <input id="vol" type="range" min="0" max="100" value="80">
+  </div>
+</main>
+
+<div id="ask" class="hide">
+  <div class="card">
+    <h2 style="font-size:26px">Who is watching?</h2>
+    <p class="note">If you're the driver, only the sound will play.</p>
+    <div class="seg">
+      <button type="button" id="a-pass">Passenger</button>
+      <button type="button" id="a-drv">I'm driving</button>
+    </div>
+  </div>
+</div>
+
+<script src="/qrcode.js"></script>
+<script>
+{
+const CLIPS = [
+  {id:"bars", title:"Test pattern", file:"clip1.mp4", c:"linear-gradient(90deg,#f33,#3f3,#33f,#ff3)"},
+  {id:"sweep", title:"Moving box", file:"clip2.mp4", c:"linear-gradient(90deg,#888,#eee)"}
+];
+const $ = id => document.getElementById(id);
+const fmt = s => { s = Math.max(0, Math.floor(s||0)); return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); };
+const hash = location.hash.slice(1);
+const isPhone = hash === "remote" || hash.startsWith("pair-");
+
+// --- transport: WebSocket to this site's own server, auto-reconnecting
+function transport(name){
+  const subs = {}, peersFns = [];
+  let ws = null, queue = [];
+  const api = {
+    emit(topic, data){ const m = JSON.stringify({topic, data}); if (ws && ws.readyState === 1) ws.send(m); else queue.push(m); },
+    on(topic, fn){ (subs[topic] ||= []).push(fn); },
+    presence(p){ api.emit("state", p); },
+    onPeers(fn){ peersFns.push(fn); }
+  };
+  api.on("state", p => peersFns.forEach(f => f([{presence:p, sameTab:false}])));
+  function open(){
+    ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?room=" + encodeURIComponent(name));
+    ws.onopen = () => { queue.splice(0).forEach(m => ws.send(m)); (subs._conn||[]).forEach(f => f(true)); };
+    ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch(x){ return; } (subs[m.topic]||[]).forEach(f => f(m.data)); };
+    ws.onclose = () => { (subs._conn||[]).forEach(f => f(false)); setTimeout(open, 2000); };
+  }
+  open();
+  return api;
+}
+
+if (!isPhone) {
+  // ================= CAR =================
+  let code = ""; try { code = localStorage.getItem("backseat-code") || ""; } catch(e){}
+  if (!/^[a-z0-9]{4}$/.test(code)) { code = Math.random().toString(36).replace(/[^a-z0-9]/g,"").slice(2,6).padEnd(4,"x"); try { localStorage.setItem("backseat-code", code); } catch(e){} }
+  $("code").textContent = code;
+  const pairUrl = location.origin + "/#pair-" + code;
+  try { const q = qrcode(0, "M"); q.addData(pairUrl); q.make(); $("qr").innerHTML = q.createSvgTag({cellSize: 6, margin: 0, scalable: true}); } catch(e){ $("qr").textContent = "QR unavailable. Open " + pairUrl; }
+
+  const v = $("src"), cv = $("screen"), ctx = cv.getContext("2d");
+  const st = {clip:null, mode:"driver", playing:false};
+  const blobs = {};
+  const t = transport(code);
+
+  async function load(id){
+    const c = CLIPS.find(x => x.id === id); if (!c) return;
+    if (!blobs[id]) { const r = await fetch(c.file); blobs[id] = URL.createObjectURL(await r.blob()); }
+    st.clip = c; v.src = blobs[id]; $("title").textContent = c.title;
+    $("pairing").classList.add("hide");
+    await play();
+  }
+  async function play(){
+    try { await v.play(); $("soundgate").classList.add("hide"); }
+    catch(e){ $("soundgate").classList.remove("hide"); }
+  }
+  $("gate").onclick = play;
+  $("local").onclick = () => load(CLIPS[0].id);
+  $("iamphone").onclick = e => { e.preventDefault(); location.hash = "remote"; location.reload(); };
+
+  function setMode(m){
+    st.mode = m === "passenger" ? "passenger" : "driver";
+    $("driverveil").classList.toggle("hide", st.mode !== "driver" || !st.clip);
+    $("who").textContent = st.clip ? (st.mode === "driver" ? "Driver mode: sound only" : "Passenger mode") : "";
+    push();
+  }
+  setMode("driver");
+
+  t.on("cmd", d => {
+    if (!d || typeof d !== "object") return;
+    if (d.do === "load") { if (d.mode) setMode(d.mode); load(String(d.id)); }
+    if (d.do === "toggle") v.paused ? play() : v.pause();
+    if (d.do === "skip") v.currentTime = Math.max(0, Math.min(v.duration||0, v.currentTime + Number(d.by||0)));
+    if (d.do === "seek") v.currentTime = (v.duration||0) * Math.max(0, Math.min(1, Number(d.at)||0));
+    if (d.do === "vol") v.volume = Math.max(0, Math.min(1, Number(d.v)||0));
+    if (d.do === "mode") setMode(d.mode);
+  });
+  t.on("hello", () => { $("dot").classList.add("on"); $("link").textContent = "Phone connected"; push(); });
+
+  function push(){
+    t.presence({role:"car", title: st.clip?.title || "", id: st.clip?.id || "", playing: !v.paused, t: Math.round(v.currentTime*10)/10, d: Math.round((v.duration||0)*10)/10, mode: st.mode, vol: v.volume});
+  }
+  ["play","pause","seeked","loadedmetadata","volumechange"].forEach(e => v.addEventListener(e, push));
+  setInterval(() => { if (!v.paused) push(); }, 1000);
+
+  // Draw the hidden video's frames onto the canvas (the "own player")
+  function size(){ const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio||1); cv.width = r.width*dpr; cv.height = r.height*dpr; }
+  const ro = new ResizeObserver(size); ro.observe(cv);
+  function frame(){
+    if (v.readyState >= 2) {
+      const W = cv.width, H = cv.height, s = Math.min(W/v.videoWidth, H/v.videoHeight), w = v.videoWidth*s, h = v.videoHeight*s;
+      ctx.filter = st.mode === "driver" ? "blur(40px) brightness(.5)" : "none";
+      ctx.fillStyle = "#000"; ctx.fillRect(0,0,W,H);
+      ctx.drawImage(v, (W-w)/2, (H-h)/2, w, h);
+      const p = v.duration ? v.currentTime / v.duration : 0;
+      $("prog").firstElementChild.style.width = (p*100) + "%";
+      $("time").textContent = fmt(v.currentTime) + " / " + fmt(v.duration);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+} else {
+  // ================= PHONE =================
+  $("car").classList.add("hide"); $("phone").classList.remove("hide");
+  let t = null, car = null, pending = null;
+  const mode = {v:"driver"};
+
+  function paintMode(){ $("m-pass").setAttribute("aria-pressed", mode.v === "passenger"); $("m-drv").setAttribute("aria-pressed", mode.v === "driver"); }
+  function send(d){ t?.emit("cmd", d); }
+
+  function connect(code){
+    code = String(code).toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,4);
+    if (code.length !== 4) return;
+    $("codebox").classList.add("hide");
+    t = transport(code);
+    $("plink").textContent = "Connecting to car " + code + "…";
+    t.on("_conn", ok => $("plink").textContent = ok ? "Paired with car " + code : "Reconnecting…");
+    t.onPeers(peers => {
+      const c = peers.find(p => !p.sameTab && p.presence?.role === "car");
+      if (!c) return; car = c.presence;
+      $("ptitle").textContent = car.title || "Nothing playing";
+      $("toggle").textContent = car.playing ? "Pause" : "Play";
+      if (car.d) $("seek").value = Math.round(1000 * car.t / car.d);
+      if (car.mode && car.mode !== mode.v) { mode.v = car.mode; paintMode(); }
+    });
+    setTimeout(() => t.emit("hello", {}), 800);
+    setInterval(() => t.emit("hello", {}), 15000);
+  }
+
+  $("lib").innerHTML = CLIPS.map(c => `<button class="clip" type="button" data-id="${c.id}"><span style="background:${c.c}"></span><span>${c.title}</span></button>`).join("");
+  $("lib").onclick = e => { const b = e.target.closest("button[data-id]"); if (!b) return; pending = b.dataset.id; $("ask").classList.remove("hide"); };
+  $("a-pass").onclick = () => { mode.v = "passenger"; paintMode(); $("ask").classList.add("hide"); send({do:"load", id:pending, mode:"passenger"}); };
+  $("a-drv").onclick = () => { mode.v = "driver"; paintMode(); $("ask").classList.add("hide"); send({do:"load", id:pending, mode:"driver"}); };
+  $("m-pass").onclick = () => { mode.v = "passenger"; paintMode(); send({do:"mode", mode:"passenger"}); };
+  $("m-drv").onclick = () => { mode.v = "driver"; paintMode(); send({do:"mode", mode:"driver"}); };
+  $("toggle").onclick = () => send({do:"toggle"});
+  $("back").onclick = () => send({do:"skip", by:-10});
+  $("fwd").onclick = () => send({do:"skip", by:10});
+  $("seek").onchange = e => send({do:"seek", at: e.target.value/1000});
+  $("vol").oninput = e => send({do:"vol", v: e.target.value/100});
+  $("codego").onclick = () => connect($("codein").value);
+
+  if (hash.startsWith("pair-")) connect(hash.slice(5));
+  else { $("codebox").classList.remove("hide"); $("plink").textContent = "Not paired"; }
+}
+}
+</script>
+</body>
+</html>
