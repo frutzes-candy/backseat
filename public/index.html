@@ -241,7 +241,9 @@ let progress = store.get("bs-progress", {});   // id -> {t,d,at}
 let sent = [];                                 // phone uploads this session
 let portalCh = store.get("bs-portal-ch", []);  // channels from a MAC portal
 let portalCfg = store.get("bs-portal", null);   // {portal, mac}
-const all = () => [...sent, ...SAMPLES, ...mine, ...portalCh];
+const FREE_TV = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8";
+let freeCh = store.get("bs-free", {at: 0, ch: []});  // built-in free channels, refreshed daily
+const all = () => [...sent, ...SAMPLES, ...mine, ...portalCh, ...freeCh.ch];
 const byId = id => all().find(x => x.id === id);
 const state = { view:"home", chip:"All", q:"" };
 
@@ -275,8 +277,11 @@ function render(){
   if (state.view === "home") {
     const cont = Object.entries(progress).sort((a,b) => b[1].at - a[1].at).map(([id]) => byId(id)).filter(x => x && x.type === "video" && progress[x.id].t < progress[x.id].d - 5);
     const hero = cont[0] || vids[0] || SAMPLES[0];
-    const cats = ["All", ...new Set(all().map(x => x.cat).filter(Boolean))];
-    const pick = state.chip === "All" ? items : items.filter(x => x.cat === state.chip);
+    const isFree = x => x.id[0] === "f" && x.sub === "Free TV";
+    const cats = ["All", ...new Set(all().filter(x => !isFree(x)).map(x => x.cat).filter(Boolean)), ...(freeCh.ch.length ? ["Free TV"] : [])];
+    const free = items.filter(isFree), us = free.filter(x => /usa|united states|^us$/i.test(x.cat));
+    const freeRow = [...us, ...free.filter(x => !us.includes(x))];
+    const pick = state.chip === "Free TV" ? [] : (state.chip === "All" ? items : items.filter(x => x.cat === state.chip)).filter(x => !isFree(x));
     const groups = {}; pick.forEach(x => (groups[x.cat || "More"] ||= []).push(x));
     v.innerHTML = `
       <section id="hero" style="background-image:url('${esc(hero.thumb || "")}')"><div>
@@ -287,6 +292,7 @@ function render(){
       <div id="chips">${cats.map(c => `<button class="chip" data-chip="${esc(c)}" aria-pressed="${c === state.chip}">${esc(c)}</button>`).join("")}</div>
       ${state.chip === "All" ? row("Continue watching", cont) : ""}
       ${Object.entries(groups).map(([c, xs]) => row(c, xs)).join("")}
+      ${state.chip === "All" ? row("Free TV", freeRow.slice(0, 30)) : state.chip === "Free TV" ? `<section class="row"><h2>Free TV</h2>${grid(freeRow)}</section>` : ""}
       ${mine.length ? "" : `<section class="row">${empty('Add your own videos, live TV channels, radio stations or an IPTV playlist in <b>My media</b>.')}</section>`}`;
   }
   if (state.view === "videos") v.innerHTML = `<section class="row"><h2>Videos</h2>${vids.length ? grid(vids) : empty("No videos yet.")}</section>`;
@@ -308,7 +314,7 @@ function renderMine(v){
     <div class="panel"><h2>Import an IPTV playlist</h2>
       <p class="note">Paste an M3U playlist link from your provider. Channels show up in Live TV, grouped by category.</p>
       <div class="rowf"><input id="mUrl" type="url" placeholder="https://…/playlist.m3u"><button class="btn red" id="mGo" style="flex:0 0 auto">Import</button></div>
-      <div class="rowf" style="flex:none"><button class="btn" id="mFree" style="flex:0 0 auto">Add free TV channels (Free-TV/IPTV)</button></div>
+      <p class="note">Free TV channels from the <b>Free-TV/IPTV</b> list are built in${freeCh.ch.length ? ` (${freeCh.ch.length} channels)` : ""} and refresh daily.</p>
       <p class="note" id="mMsg"></p>
     </div>
     <div class="panel"><h2>MAC portal</h2>
@@ -359,7 +365,6 @@ function renderMine(v){
     } catch(e) { $("pMsg").textContent = "Couldn't load: " + String(e.message || e).slice(0, 400); $("pGo").disabled = false; }
   };
   $("pDel") && ($("pDel").onclick = () => { portalCh = []; portalCfg = null; store.set("bs-portal-ch", []); store.set("bs-portal", null); pushState(); render(); });
-  $("mFree").onclick = () => { $("mUrl").value = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"; $("mGo").click(); };
   v.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { mine = mine.filter(x => x.id !== b.dataset.del); save(); render(); });
   $("clearAll") && ($("clearAll").onclick = () => { if ($("clearAll").dataset.sure) { mine = []; save(); render(); } else { $("clearAll").dataset.sure = 1; $("clearAll").textContent = "Tap again to remove all"; } });
 }
@@ -546,7 +551,16 @@ function pushState(){
 }
 setInterval(() => { if (cur && !v.paused) pushState(); }, 2000);
 
-render(); pushState();
+async function loadFree(){
+  if (freeCh.ch.length && Date.now() - freeCh.at < 24 * 3600 * 1000) return;
+  try {
+    const r = await fetch("/api/playlist?url=" + encodeURIComponent(FREE_TV));
+    if (!r.ok) return;
+    const ch = parseM3U(await r.text()).map((x, i) => ({...x, id: "f" + i.toString(36), sub: "Free TV"}));
+    if (ch.length) { freeCh = {at: Date.now(), ch}; store.set("bs-free", freeCh); if (!cur) render(); pushState(); }
+  } catch(e){}
+}
+render(); pushState(); loadFree();
 
 } else {
 // ======================= PHONE =======================
