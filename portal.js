@@ -53,28 +53,46 @@ async function api(endpoint, base, mac, token, params) {
   const q = new URLSearchParams({ ...params, JsHttpRequest: "1-xml" });
   const r = await fetch(endpoint + "?" + q, { headers: stbHeaders(base, mac, token), signal: AbortSignal.timeout(20000), redirect: "follow" });
   const text = await r.text();
-  if (!r.ok) throw new Error("The portal answered " + r.status + ".");
+  if (!r.ok) throw new Error("The portal answered " + r.status);
   let j; try { j = JSON.parse(text); } catch { throw new Error("The portal didn't answer like a MAC portal."); }
   return j && j.js;
 }
 
 // Find the portal's API endpoint and sign in with the MAC address.
+async function discover(base, mac) {
+  // A real MAG box loads /c/ and reads xpcom.common.js to learn the API path.
+  const found = [];
+  for (const root of [base, base + "/stalker_portal"]) {
+    try {
+      const r = await fetch(root + "/c/xpcom.common.js", { headers: stbHeaders(base, mac), signal: AbortSignal.timeout(10000) });
+      if (!r.ok) continue;
+      const js = await r.text();
+      const m = js.match(/this\.ajax_loader\s*=\s*[^;]*?['"]([^'"]*\.php)['"]/) || js.match(/['"](\/?[a-z_\/]*(?:portal|load)\.php)['"]/i);
+      if (m) found.push(new URL(m[1].startsWith("/") ? m[1] : root + "/" + m[1].replace(/^\.\.\//, ""), base).href);
+    } catch {}
+  }
+  return found;
+}
 async function session(portal, macIn) {
   const base = cleanBase(portal), mac = cleanMac(macIn);
   await checkHost(new URL(base));
-  const tries = [base + "/portal.php", base + "/server/load.php", base + "/stalker_portal/server/load.php", base + "/c/portal.php"];
-  let lastErr = null;
+  const tries = [...new Set([...(await discover(base, mac)), base + "/portal.php", base + "/server/load.php", base + "/stalker_portal/server/load.php", base + "/c/portal.php"])];
+  const log = [];
   for (const endpoint of tries) {
     try {
       const hs = await api(endpoint, base, mac, "", { type: "stb", action: "handshake", token: "", prehash: "0" });
       const token = hs && hs.token;
-      if (!token) { lastErr = new Error("The portal didn't accept this MAC address."); continue; }
+      if (!token) { log.push(new URL(endpoint).pathname + ": no token"); continue; }
       const prof = await api(endpoint, base, mac, token, { type: "stb", action: "get_profile", hd: "1", sn: "", stb_type: "MAG250", device_id: "", device_id2: "", signature: "", auth_second_step: "1", hw_version: "1.7-BD-00", not_valid_token: "0", ver: "ImageDescription: 0.2.18-r23-250; PORTAL version: 5.6.1; API Version: JS API version: 343" });
       if (prof && (prof.status === 1 || prof.blocked === "1")) throw new Error("The portal says this MAC address isn't active.");
       return { endpoint, base, mac, token };
-    } catch (e) { if (!lastErr || !/answered 404|didn't answer like/.test(e.message)) lastErr = e; }
+    } catch (e) {
+      if (/isn't active/.test(e.message)) throw e;
+      log.push(new URL(endpoint).pathname + ": " + e.message.replace(/^The portal (answered|didn't answer like a MAC portal)\.?\s*/, (m, a) => a === "answered" ? "" : "not a portal").replace(/\.$/, ""));
+    }
   }
-  throw lastErr || new Error("Couldn't reach the portal.");
+  const all403 = log.length && log.every(l => /403/.test(l));
+  throw new Error((all403 ? "The provider refused the server (403). It probably blocks cloud servers. " : "Couldn't sign in. ") + "Tried " + log.join(", "));
 }
 
 async function channels(portal, mac) {
@@ -164,7 +182,7 @@ async function handle(req, res, url) {
     if (url.pathname === "/api/portal/link") return reply(200, await link(body.portal, body.mac, String(body.cmd || "")));
     reply(404, { error: "Not found" });
   } catch (e) {
-    reply(400, { error: String(e.message || "Something went wrong.").slice(0, 200) });
+    reply(400, { error: String(e.message || "Something went wrong.").slice(0, 400) });
   }
 }
 

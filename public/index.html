@@ -355,7 +355,7 @@ function renderMine(v){
       portalCfg = {portal, mac}; store.set("bs-portal", portalCfg);
       portalCh = j.channels.map(c => ({id: "pc" + c.id, type: "tv", title: c.name, sub: "Live", cat: c.genre, thumb: c.logo, cmd: c.cmd}));
       store.set("bs-portal-ch", portalCh); pushState(); render();
-    } catch(e) { $("pMsg").textContent = "Couldn't load: " + String(e.message || e).slice(0, 180); $("pGo").disabled = false; }
+    } catch(e) { $("pMsg").textContent = "Couldn't load: " + String(e.message || e).slice(0, 400); $("pGo").disabled = false; }
   };
   $("pDel") && ($("pDel").onclick = () => { portalCh = []; portalCfg = null; store.set("bs-portal-ch", []); store.set("bs-portal", null); pushState(); render(); });
   v.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { mine = mine.filter(x => x.id !== b.dataset.del); save(); render(); });
