@@ -2,9 +2,10 @@
 
 A car-screen video player for a car's web browser, with a phone as the remote.
 
-- Open the site on the car screen. It shows a QR code and a 4-letter code.
-- Scan the QR code with a phone to open the remote, or go to `yoursite/#remote` and type the code.
-- Pick a clip and choose **Passenger** or **I'm driving**. Driver mode blurs the picture and plays sound only.
+- Open the site on the car screen and tap around: Home, Videos, Live TV, Radio and My media, with search and category chips.
+- **My media** takes your own links (.mp4, .m3u8 HLS streams, radio streams) and imports IPTV playlists (M3U). They're saved in the car's browser.
+- Before a video plays, it asks who's watching. **I'm driving** blurs the picture and plays sound only.
+- **Phone remote** (bottom of the sidebar) shows a QR code. Scan it to control the car from your phone.
 
 ## Run it on a computer
 
@@ -33,10 +34,12 @@ On the free plan, the site goes to sleep after about 15 minutes with no visitors
 - `public/index.html`: the car screen and the phone remote, in one page
 - `public/clip1.mp4`, `public/clip2.mp4`: sample test clips
 - `public/qrcode.js`: QR code generator (MIT license, Kazuhiko Arase)
+- `public/hls.min.js`: hls.js for live streams (Apache 2.0)
+- `public/thumb1.jpg`, `public/thumb2.jpg`: sample thumbnails
 
 ## Limits of this prototype
 
-- It plays only the sample clips. Add your own MP4 files to `public/` and to the `CLIPS` list in `index.html`.
+- Media you add is stored in the car browser only, not in an account.
 - Video is drawn onto a canvas from a hidden player. It hasn't been tested in a moving car, and the car maker can change browser behavior in any update.
-- There are no accounts, payments or IPTV support yet.
+- There are no accounts or payments yet.
 - Don't stream YouTube or other services' videos through your own player without permission, because that breaks their terms.

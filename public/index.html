@@ -3,289 +3,514 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Backseat car player</title>
-<meta name="description" content="A prototype in-car video player for a car's web browser, paired with a phone remote by QR code. The car screen shows a large dark player and a QR code; the phone picks a clip, plays, pauses, seeks and sets who is watching. A driver mode blurs the picture so only sound plays. Similar to screen casting or a TV remote app.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<title>Backseat</title>
+<meta name="description" content="In-car entertainment for your car's web browser: videos, live TV and radio, with your phone as an optional remote.">
 <style>
-:root{color-scheme:dark;--bg:#1a0f1f;--panel:#25172b;--line:#3a2742;--ink:#fff;--mute:#b8a8c4;--rose:#ff8fa3;--dusk:#8f7aa8}
+:root{color-scheme:dark;--bg:#0d0b10;--side:#141118;--card:#1d1922;--line:#2c2632;--ink:#fff;--mute:#a79fb0;--acc:#ff4d6d;--acc2:#ff8fa3}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2{font-family:"Inter Tight",Inter,sans-serif;font-weight:300;line-height:1.05;margin:0}
-button,input{font:inherit;color:inherit}
-button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:0 18px;cursor:pointer}
-button:focus-visible,input:focus-visible{outline:3px solid var(--rose);outline-offset:2px}
-button.go{background:var(--rose);color:#1a0f1f;border-color:var(--rose);font-weight:600}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,"Segoe UI",Roboto,Inter,system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
 .hide{display:none!important}
-.note{color:var(--mute);font-size:13px}
+.note{color:var(--mute);font-size:14px}
+.btn{min-height:48px;border-radius:24px;padding:0 22px;background:var(--card);border:1px solid var(--line);font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.btn.red{background:var(--acc);border-color:var(--acc)}
+input[type=text],input[type=url],input[type=search],textarea{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line);background:#0a080c;padding:0 16px;font-size:17px}
+textarea{padding:12px 16px;min-height:110px}
+svg.i{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 
+<!-- ================= CAR APP ================= -->
 <style>
-#car{min-height:100vh;display:grid;grid-template-rows:auto 1fr auto}
-#car header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px}
-#car header b{font:500 20px "Inter Tight",sans-serif;letter-spacing:.01em}
-#dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--dusk);margin-right:8px}
-#dot.on{background:#7ee0a2}
-#stage{position:relative;margin:0 20px;border-radius:18px;overflow:hidden;background:#000;min-height:60vh}
-#screen{position:absolute;inset:0;width:100%;height:100%;display:block}
+#app{display:grid;grid-template-columns:220px minmax(0,1fr);height:100vh}
+#side{background:var(--side);display:flex;flex-direction:column;padding:22px 14px;gap:4px;border-right:1px solid var(--line)}
+#brand{font:800 28px/1 -apple-system,system-ui,sans-serif;letter-spacing:-.02em;padding:0 12px 22px}
+#brand span{color:var(--acc)}
+.nav{display:flex;align-items:center;gap:14px;min-height:58px;padding:0 14px;border-radius:16px;font-size:19px;font-weight:600;color:#ddd;text-align:start}
+.nav[aria-current=page]{background:var(--acc);color:#fff}
+#side .spacer{flex:1}
+#main{overflow-y:auto;padding:20px 28px 40px}
+#top{display:flex;gap:14px;align-items:center;margin-bottom:18px}
+#q{flex:1;padding-inline-start:48px;background:#1a1620 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' fill='none' stroke='%23a79fb0' stroke-width='2' viewBox='0 0 24 24'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E") 16px 50% no-repeat;border-radius:26px}
+#clock{font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums}
+#hero{position:relative;border-radius:22px;overflow:hidden;min-height:300px;background:#221b28 center/cover no-repeat;display:flex;align-items:flex-end;padding:28px}
+#hero::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(13,11,16,.92) 0%,rgba(13,11,16,.55) 50%,rgba(13,11,16,0) 100%)}
+#hero>div{position:relative;max-width:560px}
+#hero small{font-weight:700;color:var(--acc2);letter-spacing:.02em}
+#hero h1{font-size:clamp(30px,3.4vw,44px);line-height:1.05;margin:6px 0 8px}
+#hero p{margin:0 0 18px;color:#ddd}
+#chips{display:flex;gap:10px;overflow-x:auto;padding:18px 0 4px;scrollbar-width:none}
+.chip{flex:none;min-height:46px;padding:0 20px;border-radius:23px;background:var(--card);border:1px solid var(--line);font-weight:600}
+.chip[aria-pressed=true]{background:#fff;color:#111}
+.row{margin-top:22px}
+.row h2{font-size:22px;margin:0 0 12px}
+.tiles{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(220px,260px);gap:16px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory;scrollbar-width:thin}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.tile{scroll-snap-align:start;text-align:start;display:block;width:100%}
+.thumb{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#2a2230 center/cover no-repeat;display:grid;place-items:center;font:800 26px system-ui;color:rgba(255,255,255,.85)}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.thumb.logo img{object-fit:contain;padding:18px;background:#1a1620}
+.badge{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.75);font:700 12px system-ui;padding:3px 7px;border-radius:6px}
+.badge.live{background:var(--acc)}
+.prog{position:absolute;left:0;bottom:0;height:4px;background:var(--acc)}
+.tile b{display:block;margin-top:8px;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile span.note{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty{background:var(--card);border:1px dashed var(--line);border-radius:18px;padding:26px;color:var(--mute)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin-top:18px;max-width:760px}
+.panel h2{margin:0 0 6px;font-size:22px}
+.panel .rowf{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.panel .rowf>*{flex:1 1 220px}
+.list{margin-top:12px;display:grid;gap:8px}
+.li{display:flex;align-items:center;gap:12px;background:#151118;border-radius:12px;padding:10px 12px}
+.li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#qr{background:#fff;padding:14px;border-radius:16px;width:220px}
+#qr svg{width:192px;height:192px;display:block}
+@media(max-width:900px){#app{grid-template-columns:84px minmax(0,1fr)}.nav span,#brand b{display:none}#brand{padding:0 0 18px;text-align:center}.nav{justify-content:center;padding:0}}
+</style>
+<div id="app">
+  <nav id="side" aria-label="Sections">
+    <div id="brand"><b>back<span>seat</span></b></div>
+    <button class="nav" data-v="home"><svg class="i" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+    <button class="nav" data-v="videos"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg><span>Videos</span></button>
+    <button class="nav" data-v="tv"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="m8 3 4 4 4-4"/></svg><span>Live TV</span></button>
+    <button class="nav" data-v="radio"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19 5a10 10 0 0 1 0 14M5 19A10 10 0 0 1 5 5"/></svg><span>Radio</span></button>
+    <button class="nav" data-v="mine"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>My media</span></button>
+    <div class="spacer"></div>
+    <button class="nav" data-v="phone"><svg class="i" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span>Phone remote</span></button>
+  </nav>
+  <main id="main">
+    <div id="top">
+      <input id="q" type="search" placeholder="Search videos, channels and radio" aria-label="Search" autocomplete="off">
+      <span id="clock"></span>
+    </div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<!-- ================= PLAYER ================= -->
+<style>
+#player{position:fixed;inset:0;background:#000;z-index:10;display:grid;grid-template-rows:auto 1fr auto}
+#pTop{display:flex;align-items:center;gap:14px;padding:14px 18px;background:linear-gradient(#000c,#0000)}
+#pTop b{flex:1;font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pStage{position:relative;overflow:hidden}
+#screen{position:absolute;inset:0;width:100%;height:100%}
 #src{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
-.layer{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
-#pairing{background:radial-gradient(circle at 70% 30%,#3a1f3f,#120a15 70%);grid-template-columns:minmax(0,1fr) auto;gap:40px;text-align:start;padding:40px clamp(24px,6vw,80px)}
-#pairing h1{font-size:clamp(34px,5vw,56px)}
-#pairing p{color:var(--mute);max-width:46ch}
-#code{font:500 44px "Inter Tight",sans-serif;letter-spacing:.18em;color:var(--rose);margin-top:18px}
-#qr{background:#fff;padding:16px;border-radius:16px;width:248px;height:248px}
-#qr svg{width:216px;height:216px;display:block}
-#driverveil{background:rgba(26,15,31,.55);backdrop-filter:blur(2px)}
-#driverveil div{max-width:30ch}
-#driverveil h2{font-size:36px;margin-bottom:8px}
-#soundgate h2{font-size:30px;margin-bottom:16px}
-#bar{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:14px 20px 20px}
-#prog{flex:1 1 240px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
-#prog i{display:block;height:100%;width:0;background:var(--rose)}
-#title{font-weight:500}
-@media(max-width:700px){#pairing{grid-template-columns:1fr;justify-items:center;text-align:center}}
+#art{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+#art .thumb{width:min(360px,60vw);margin:0 auto 18px}
+#veil{position:absolute;inset:0;display:grid;place-items:center;text-align:center;background:rgba(13,11,16,.45)}
+#veil h2{font-size:38px;margin:0 0 8px}
+#msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px}
+#pBar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px 18px 20px;background:linear-gradient(#0000,#000d)}
+#pBar .btn{min-width:56px;justify-content:center}
+#seek{flex:1 1 240px;accent-color:var(--acc);height:44px}
+#vol{width:140px;accent-color:var(--acc);height:44px}
+#ptime{font-variant-numeric:tabular-nums;color:#ddd;min-width:110px;text-align:center}
+.modal{position:fixed;inset:0;z-index:20;background:rgba(5,3,7,.78);display:grid;place-items:center;padding:16px}
+.modal .panel{width:min(520px,100%);margin:0}
+.modal .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.modal .two .btn{justify-content:center;min-height:64px;font-size:18px}
 </style>
-<main id="car">
-  <header>
-    <b>Backseat</b>
-    <span class="note"><span id="dot"></span><span id="link">Waiting for phone</span></span>
-  </header>
-  <section id="stage">
+<div id="player" class="hide" role="dialog" aria-label="Player">
+  <div id="pTop">
+    <button class="btn" id="pClose" aria-label="Close player">✕</button>
+    <b id="pTitle"></b>
+    <button class="btn" id="pMode"></button>
+  </div>
+  <div id="pStage">
     <canvas id="screen"></canvas>
-    <video id="src" playsinline preload="auto"></video>
-    <div id="pairing" class="layer">
-      <div>
-        <h1>Scan to use your phone as the remote</h1>
-        <p>Open the camera on your phone and point it at the code. Pick something to watch and say who is watching.</p>
-        <div id="code">····</div>
-        <p class="note">Prototype. Plays sample clips only. <a href="#remote" id="iamphone" style="color:var(--rose)">On a phone? Use it as the remote</a>. <button id="local" type="button">Play a sample here</button></p>
-      </div>
-      <div id="qr" aria-label="Pairing QR code"></div>
-    </div>
-    <div id="driverveil" class="layer hide">
-      <div><h2>Audio only</h2><p class="note" style="font-size:16px">The driver is watching, so the picture is hidden. Switch to passenger on the phone when parked.</p></div>
-    </div>
-    <div id="soundgate" class="layer hide" style="background:rgba(0,0,0,.6)">
-      <div><h2>Tap to start playback</h2><button class="go" id="gate" type="button">Start</button></div>
-    </div>
-  </section>
-  <footer id="bar">
-    <span id="title">Nothing playing</span>
-    <div id="prog"><i></i></div>
-    <span id="time" class="note">0:00 / 0:00</span>
-    <span id="who" class="note"></span>
-  </footer>
-</main>
-
-<style>
-#phone{max-width:520px;margin:0 auto;padding:20px 16px 40px}
-#phone h1{font-size:34px;margin:6px 0 4px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:16px}
-.clip{display:flex;align-items:center;gap:14px;width:100%;text-align:start;padding:10px;margin-top:8px;height:auto}
-.clip span:first-child{width:72px;height:44px;border-radius:8px;flex:none}
-.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
-.row button{flex:1 1 0}
-input[type=range]{width:100%;accent-color:var(--rose);height:44px}
-input[type=text]{width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line);background:#120a15;padding:0 14px;font-size:20px;letter-spacing:.2em;text-transform:lowercase}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
-.seg button[aria-pressed=true]{background:var(--rose);color:#1a0f1f;border-color:var(--rose);font-weight:600}
-#ask{position:fixed;inset:0;background:rgba(10,5,12,.8);display:grid;place-items:center;padding:16px}
-#ask .card{max-width:420px;width:100%}
-</style>
-<main id="phone" class="hide">
-  <p class="note"><span id="pdot"></span><span id="plink">Connecting…</span></p>
-  <h1>Remote</h1>
-  <div id="codebox" class="card hide">
-    <label for="codein">Code on the car screen</label>
-    <input id="codein" type="text" maxlength="4" autocomplete="off" inputmode="text">
-    <div class="row"><button class="go" id="codego" type="button">Connect</button></div>
+    <video id="src" playsinline preload="auto" crossorigin="anonymous"></video>
+    <div id="art" class="hide"><div><div class="thumb" id="artThumb"></div><h2 id="artTitle" style="margin:0"></h2><p class="note">Radio</p></div></div>
+    <div id="veil" class="hide"><div><h2>Audio only</h2><p class="note" style="font-size:17px;max-width:32ch">The driver is watching, so the picture is hidden.<br>Switch to passenger when parked.</p></div></div>
+    <div id="msg" class="hide"></div>
   </div>
-  <div class="card">
-    <strong>Who is watching?</strong>
-    <div class="seg">
-      <button type="button" id="m-pass" aria-pressed="false">Passenger</button>
-      <button type="button" id="m-drv" aria-pressed="true">I'm driving</button>
-    </div>
-    <p class="note" style="margin:8px 0 0">Driver mode hides the picture and plays sound only.</p>
-  </div>
-  <div class="card">
-    <strong>Library</strong>
-    <div id="lib"></div>
-    <p class="note" style="margin:8px 0 0">Sample test clips made for this prototype.</p>
-  </div>
-  <div class="card">
-    <div id="ptitle">Nothing playing</div>
+  <div id="pBar">
+    <button class="btn" id="pBack" aria-label="Back 10 seconds">−10</button>
+    <button class="btn red" id="pPlay" aria-label="Play or pause">❚❚</button>
+    <button class="btn" id="pFwd" aria-label="Forward 10 seconds">+10</button>
     <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position">
-    <div class="row">
-      <button type="button" id="back">−10s</button>
-      <button type="button" class="go" id="toggle">Play</button>
-      <button type="button" id="fwd">+10s</button>
-    </div>
-    <label class="note" for="vol" style="display:block;margin-top:12px">Volume</label>
-    <input id="vol" type="range" min="0" max="100" value="80">
+    <span id="ptime">0:00</span>
+    <input id="vol" type="range" min="0" max="100" value="80" aria-label="Volume">
   </div>
-</main>
+</div>
 
-<div id="ask" class="hide">
-  <div class="card">
-    <h2 style="font-size:26px">Who is watching?</h2>
-    <p class="note">If you're the driver, only the sound will play.</p>
-    <div class="seg">
-      <button type="button" id="a-pass">Passenger</button>
-      <button type="button" id="a-drv">I'm driving</button>
+<div id="ask" class="modal hide">
+  <div class="panel">
+    <h2>Who's watching?</h2>
+    <p class="note">If you're driving, only the sound will play.</p>
+    <div class="two">
+      <button class="btn" id="aPass">Passenger</button>
+      <button class="btn" id="aDrv">I'm driving</button>
     </div>
   </div>
 </div>
 
+<!-- ================= PHONE REMOTE ================= -->
+<style>
+#phone{max-width:540px;margin:0 auto;padding:20px 16px 40px;height:100vh;overflow-y:auto}
+#phone h1{font-size:32px;margin:4px 0}
+#phone .panel{margin-top:14px}
+#phone .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+#phone .two .btn{justify-content:center}
+#phone .two .btn[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}
+.rl{display:flex;align-items:center;gap:12px;width:100%;text-align:start;padding:10px;border-radius:12px;background:#151118;margin-top:8px;min-height:56px}
+.rl .thumb{width:80px;flex:none;font-size:14px;border-radius:8px}
+.ctrl{display:flex;gap:10px;margin-top:12px}
+.ctrl .btn{flex:1;justify-content:center}
+#rseek,#rvol{width:100%;accent-color:var(--acc);height:44px}
+</style>
+<div id="phone" class="hide">
+  <p class="note" id="plink">Not paired</p>
+  <h1>Remote</h1>
+  <div id="codebox" class="panel hide">
+    <label for="codein">Code on the car screen</label>
+    <input id="codein" type="text" maxlength="4" autocomplete="off" style="letter-spacing:.3em;text-transform:lowercase">
+    <div class="ctrl"><button class="btn red" id="codego">Connect</button></div>
+  </div>
+  <div class="panel">
+    <strong>Who's watching?</strong>
+    <div class="two"><button class="btn" id="rPass" aria-pressed="false">Passenger</button><button class="btn" id="rDrv" aria-pressed="true">I'm driving</button></div>
+  </div>
+  <div class="panel">
+    <div id="rnow">Nothing playing</div>
+    <input id="rseek" type="range" min="0" max="1000" value="0" aria-label="Position">
+    <div class="ctrl"><button class="btn" id="rBack">−10</button><button class="btn red" id="rPlay">Play</button><button class="btn" id="rFwd">+10</button></div>
+    <label class="note" for="rvol" style="display:block;margin-top:10px">Volume</label>
+    <input id="rvol" type="range" min="0" max="100" value="80">
+    <div class="ctrl"><button class="btn" id="rStop">Close player</button></div>
+  </div>
+  <div class="panel">
+    <strong>On the car</strong>
+    <input id="rq" type="search" placeholder="Search" style="margin-top:10px" aria-label="Search the car's library">
+    <div id="rlib"></div>
+  </div>
+</div>
+
 <script src="/qrcode.js"></script>
+<script src="/hls.min.js"></script>
 <script>
 {
-const CLIPS = [
-  {id:"bars", title:"Test pattern", file:"clip1.mp4", c:"linear-gradient(90deg,#f33,#3f3,#33f,#ff3)"},
-  {id:"sweep", title:"Moving box", file:"clip2.mp4", c:"linear-gradient(90deg,#888,#eee)"}
-];
 const $ = id => document.getElementById(id);
-const fmt = s => { s = Math.max(0, Math.floor(s||0)); return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = s => { if (!isFinite(s)) return "LIVE"; s = Math.max(0, Math.floor(s||0)); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = String(s%60).padStart(2,"0"); return h ? h+":"+String(m).padStart(2,"0")+":"+x : m+":"+x; };
+const store = { get(k, d){ try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch(e){ return d; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
+const httpsOnly = u => /^https?:\/\//i.test(u) ? u : "";
 const hash = location.hash.slice(1);
 const isPhone = hash === "remote" || hash.startsWith("pair-");
 
-// --- transport: WebSocket to this site's own server, auto-reconnecting
+// --- realtime link between car and phone through this site's server
 function transport(name){
-  const subs = {}, peersFns = [];
-  let ws = null, queue = [];
+  const subs = {}; let ws = null, queue = [];
   const api = {
-    emit(topic, data){ const m = JSON.stringify({topic, data}); if (ws && ws.readyState === 1) ws.send(m); else queue.push(m); },
-    on(topic, fn){ (subs[topic] ||= []).push(fn); },
-    presence(p){ api.emit("state", p); },
-    onPeers(fn){ peersFns.push(fn); }
+    emit(topic, data){ const m = JSON.stringify({topic, data}); if (ws && ws.readyState === 1) ws.send(m); else if (queue.length < 20) queue.push(m); },
+    on(topic, fn){ (subs[topic] ||= []).push(fn); }
   };
-  api.on("state", p => peersFns.forEach(f => f([{presence:p, sameTab:false}])));
   function open(){
     ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?room=" + encodeURIComponent(name));
     ws.onopen = () => { queue.splice(0).forEach(m => ws.send(m)); (subs._conn||[]).forEach(f => f(true)); };
     ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch(x){ return; } (subs[m.topic]||[]).forEach(f => f(m.data)); };
-    ws.onclose = () => { (subs._conn||[]).forEach(f => f(false)); setTimeout(open, 2000); };
+    ws.onclose = () => { (subs._conn||[]).forEach(f => f(false)); setTimeout(open, 2500); };
   }
   open();
   return api;
 }
 
 if (!isPhone) {
-  // ================= CAR =================
-  let code = ""; try { code = localStorage.getItem("backseat-code") || ""; } catch(e){}
-  if (!/^[a-z0-9]{4}$/.test(code)) { code = Math.random().toString(36).replace(/[^a-z0-9]/g,"").slice(2,6).padEnd(4,"x"); try { localStorage.setItem("backseat-code", code); } catch(e){} }
-  $("code").textContent = code;
-  const pairUrl = location.origin + "/#pair-" + code;
-  try { const q = qrcode(0, "M"); q.addData(pairUrl); q.make(); $("qr").innerHTML = q.createSvgTag({cellSize: 6, margin: 0, scalable: true}); } catch(e){ $("qr").textContent = "QR unavailable. Open " + pairUrl; }
+// ======================= CAR =======================
+const SAMPLES = [
+  {id:"s1", type:"video", title:"Test pattern", sub:"Sample clip", url:"/clip1.mp4", thumb:"/thumb1.jpg", cat:"Samples"},
+  {id:"s2", type:"video", title:"Moving box", sub:"Sample clip", url:"/clip2.mp4", thumb:"/thumb2.jpg", cat:"Samples"}
+];
+let mine = store.get("bs-mine", []);           // user-added items
+let progress = store.get("bs-progress", {});   // id -> {t,d,at}
+const all = () => [...SAMPLES, ...mine];
+const byId = id => all().find(x => x.id === id);
+const state = { view:"home", chip:"All", q:"" };
 
-  const v = $("src"), cv = $("screen"), ctx = cv.getContext("2d");
-  const st = {clip:null, mode:"driver", playing:false};
-  const blobs = {};
-  const t = transport(code);
+// clock
+const tick = () => $("clock").textContent = new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+tick(); setInterval(tick, 15000);
 
-  async function load(id){
-    const c = CLIPS.find(x => x.id === id); if (!c) return;
-    if (!blobs[id]) { const r = await fetch(c.file); blobs[id] = URL.createObjectURL(await r.blob()); }
-    st.clip = c; v.src = blobs[id]; $("title").textContent = c.title;
-    $("pairing").classList.add("hide");
-    await play();
+// tiles
+const initials = t => esc(String(t).split(/\s+/).slice(0,2).map(w => w[0] || "").join("").toUpperCase());
+const hue = s => { let h = 0; for (const c of String(s)) h = (h*31 + c.charCodeAt(0)) % 360; return h; };
+function thumbHTML(it, cls = ""){
+  const img = httpsOnly(it.thumb) || (it.thumb?.startsWith("/") ? it.thumb : "");
+  const p = progress[it.id];
+  const badge = it.type === "tv" ? '<i class="badge live">LIVE</i>' : it.type === "radio" ? '<i class="badge">RADIO</i>' : "";
+  const bar = p && p.d && it.type === "video" ? `<i class="prog" style="width:${Math.min(100, p.t/p.d*100)}%"></i>` : "";
+  return `<div class="thumb ${it.type !== "video" && img ? "logo" : ""} ${cls}" style="background-color:hsl(${hue(it.title)} 35% 22%)">${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="this.remove()">` : ""}${img ? "" : initials(it.title)}${badge}${bar}</div>`;
+}
+const tile = it => `<button class="tile" data-id="${esc(it.id)}">${thumbHTML(it)}<b>${esc(it.title)}</b><span class="note">${esc(it.sub || it.cat || "")}</span></button>`;
+const row = (title, items) => items.length ? `<section class="row"><h2>${esc(title)}</h2><div class="tiles">${items.map(tile).join("")}</div></section>` : "";
+const grid = items => `<div class="grid">${items.map(tile).join("")}</div>`;
+const empty = html => `<div class="empty">${html}</div>`;
+
+function matches(it){ const q = state.q.toLowerCase(); return !q || (it.title + " " + (it.sub||"") + " " + (it.cat||"")).toLowerCase().includes(q); }
+
+function render(){
+  document.querySelectorAll(".nav").forEach(b => b.dataset.v === state.view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  const v = $("view"), items = all().filter(matches);
+  const vids = items.filter(x => x.type === "video"), tv = items.filter(x => x.type === "tv"), radio = items.filter(x => x.type === "radio");
+  if (state.q) { v.innerHTML = `<section class="row"><h2>Results for “${esc(state.q)}”</h2>${items.length ? grid(items) : empty("Nothing matches. Add channels and videos in My media.")}</section>`; return; }
+
+  if (state.view === "home") {
+    const cont = Object.entries(progress).sort((a,b) => b[1].at - a[1].at).map(([id]) => byId(id)).filter(x => x && x.type === "video" && progress[x.id].t < progress[x.id].d - 5);
+    const hero = cont[0] || vids[0] || SAMPLES[0];
+    const cats = ["All", ...new Set(all().map(x => x.cat).filter(Boolean))];
+    const pick = state.chip === "All" ? items : items.filter(x => x.cat === state.chip);
+    const groups = {}; pick.forEach(x => (groups[x.cat || "More"] ||= []).push(x));
+    v.innerHTML = `
+      <section id="hero" style="background-image:url('${esc(hero.thumb || "")}')"><div>
+        <small>${cont[0] ? "Continue watching" : "Featured"}</small>
+        <h1>${esc(hero.title)}</h1><p>${esc(hero.sub || "")}</p>
+        <button class="btn red" data-id="${esc(hero.id)}">▶ Watch</button>
+      </div></section>
+      <div id="chips">${cats.map(c => `<button class="chip" data-chip="${esc(c)}" aria-pressed="${c === state.chip}">${esc(c)}</button>`).join("")}</div>
+      ${state.chip === "All" ? row("Continue watching", cont) : ""}
+      ${Object.entries(groups).map(([c, xs]) => row(c, xs)).join("")}
+      ${mine.length ? "" : `<section class="row">${empty('Add your own videos, live TV channels, radio stations or an IPTV playlist in <b>My media</b>.')}</section>`}`;
   }
-  async function play(){
-    try { await v.play(); $("soundgate").classList.add("hide"); }
-    catch(e){ $("soundgate").classList.remove("hide"); }
-  }
-  $("gate").onclick = play;
-  $("local").onclick = () => load(CLIPS[0].id);
-  $("iamphone").onclick = e => { e.preventDefault(); location.hash = "remote"; location.reload(); };
+  if (state.view === "videos") v.innerHTML = `<section class="row"><h2>Videos</h2>${vids.length ? grid(vids) : empty("No videos yet.")}</section>`;
+  if (state.view === "tv") v.innerHTML = `<section class="row"><h2>Live TV</h2>${tv.length ? grid(tv) : empty("No channels yet. Add a stream link or an IPTV playlist (M3U) in <b>My media</b>.")}</section>`;
+  if (state.view === "radio") v.innerHTML = `<section class="row"><h2>Radio</h2>${radio.length ? grid(radio) : empty("No stations yet. Add a radio stream link in <b>My media</b>.")}</section>`;
+  if (state.view === "mine") renderMine(v);
+  if (state.view === "phone") renderPhone(v);
+}
 
-  function setMode(m){
-    st.mode = m === "passenger" ? "passenger" : "driver";
-    $("driverveil").classList.toggle("hide", st.mode !== "driver" || !st.clip);
-    $("who").textContent = st.clip ? (st.mode === "driver" ? "Driver mode: sound only" : "Passenger mode") : "";
-    push();
-  }
-  setMode("driver");
+function renderMine(v){
+  v.innerHTML = `
+    <div class="panel"><h2>Add a link</h2>
+      <p class="note">A direct video or stream link: .mp4, .m3u8 (HLS) or a radio stream (.mp3, .aac). Only add content you have the right to watch.</p>
+      <div class="rowf"><input id="aTitle" type="text" placeholder="Name"><select id="aType" class="btn" style="flex:0 1 180px"><option value="video">Video</option><option value="tv">Live TV</option><option value="radio">Radio</option></select></div>
+      <div class="rowf"><input id="aUrl" type="url" placeholder="https://…"></div>
+      <div class="rowf"><input id="aCat" type="text" placeholder="Category (optional)"><input id="aThumb" type="url" placeholder="Image link (optional)"></div>
+      <div class="rowf" style="flex:none"><button class="btn red" id="aAdd" style="flex:0 0 auto">Add</button><span class="note" id="aMsg" style="align-self:center"></span></div>
+    </div>
+    <div class="panel"><h2>Import an IPTV playlist</h2>
+      <p class="note">Paste an M3U playlist link from your provider. Channels show up in Live TV, grouped by category.</p>
+      <div class="rowf"><input id="mUrl" type="url" placeholder="https://…/playlist.m3u"><button class="btn red" id="mGo" style="flex:0 0 auto">Import</button></div>
+      <p class="note" id="mMsg"></p>
+    </div>
+    <div class="panel"><h2>Your media (${mine.length})</h2>
+      ${mine.length ? `<div class="rowf" style="flex:none"><button class="btn" id="clearAll" style="flex:0 0 auto">Remove all</button></div>` : ""}
+      <div class="list">${mine.slice(0, 300).map(x => `<div class="li"><span>${esc(x.title)} <i class="note">· ${esc(x.cat || x.type)}</i></span><button class="btn" data-del="${esc(x.id)}">Remove</button></div>`).join("") || '<p class="note">Nothing added yet.</p>'}</div>
+      ${mine.length > 300 ? `<p class="note">Showing 300 of ${mine.length}.</p>` : ""}
+    </div>`;
+  $("aAdd").onclick = () => {
+    const url = httpsOnly($("aUrl").value.trim()), title = $("aTitle").value.trim();
+    if (!url || !title) { $("aMsg").textContent = "Add a name and a link that starts with https://"; return; }
+    const type = $("aType").value;
+    mine.unshift({id:"m"+Date.now().toString(36), type, title, url, sub: type === "tv" ? "Live" : type === "radio" ? "Radio" : "", cat: $("aCat").value.trim() || ({video:"My videos", tv:"Live TV", radio:"Radio"})[type], thumb: httpsOnly($("aThumb").value.trim())});
+    save(); render();
+  };
+  $("mGo").onclick = async () => {
+    const url = httpsOnly($("mUrl").value.trim()); if (!url) { $("mMsg").textContent = "Paste a link that starts with https://"; return; }
+    $("mMsg").textContent = "Loading playlist…";
+    try {
+      const r = await fetch("/api/playlist?url=" + encodeURIComponent(url));
+      if (!r.ok) throw new Error(await r.text());
+      const items = parseM3U(await r.text());
+      if (!items.length) throw new Error("No channels found in that playlist.");
+      const known = new Set(mine.map(x => x.url));
+      const fresh = items.filter(x => !known.has(x.url)).slice(0, 3000 - mine.length);
+      mine = [...mine, ...fresh]; save(); render();
+      $("mMsg") && ($("mMsg").textContent = `Added ${fresh.length} channels.`);
+    } catch(e) { $("mMsg").textContent = "Couldn't import: " + (e.message || "error").slice(0, 160); }
+  };
+  v.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { mine = mine.filter(x => x.id !== b.dataset.del); save(); render(); });
+  $("clearAll") && ($("clearAll").onclick = () => { if ($("clearAll").dataset.sure) { mine = []; save(); render(); } else { $("clearAll").dataset.sure = 1; $("clearAll").textContent = "Tap again to remove all"; } });
+}
 
-  t.on("cmd", d => {
-    if (!d || typeof d !== "object") return;
-    if (d.do === "load") { if (d.mode) setMode(d.mode); load(String(d.id)); }
-    if (d.do === "toggle") v.paused ? play() : v.pause();
-    if (d.do === "skip") v.currentTime = Math.max(0, Math.min(v.duration||0, v.currentTime + Number(d.by||0)));
-    if (d.do === "seek") v.currentTime = (v.duration||0) * Math.max(0, Math.min(1, Number(d.at)||0));
-    if (d.do === "vol") v.volume = Math.max(0, Math.min(1, Number(d.v)||0));
-    if (d.do === "mode") setMode(d.mode);
-  });
-  t.on("hello", () => { $("dot").classList.add("on"); $("link").textContent = "Phone connected"; push(); });
-
-  function push(){
-    t.presence({role:"car", title: st.clip?.title || "", id: st.clip?.id || "", playing: !v.paused, t: Math.round(v.currentTime*10)/10, d: Math.round((v.duration||0)*10)/10, mode: st.mode, vol: v.volume});
-  }
-  ["play","pause","seeked","loadedmetadata","volumechange"].forEach(e => v.addEventListener(e, push));
-  setInterval(() => { if (!v.paused) push(); }, 1000);
-
-  // Draw the hidden video's frames onto the canvas (the "own player")
-  function size(){ const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio||1); cv.width = r.width*dpr; cv.height = r.height*dpr; }
-  const ro = new ResizeObserver(size); ro.observe(cv);
-  function frame(){
-    if (v.readyState >= 2) {
-      const W = cv.width, H = cv.height, s = Math.min(W/v.videoWidth, H/v.videoHeight), w = v.videoWidth*s, h = v.videoHeight*s;
-      ctx.filter = st.mode === "driver" ? "blur(40px) brightness(.5)" : "none";
-      ctx.fillStyle = "#000"; ctx.fillRect(0,0,W,H);
-      ctx.drawImage(v, (W-w)/2, (H-h)/2, w, h);
-      const p = v.duration ? v.currentTime / v.duration : 0;
-      $("prog").firstElementChild.style.width = (p*100) + "%";
-      $("time").textContent = fmt(v.currentTime) + " / " + fmt(v.duration);
+function parseM3U(text){
+  const out = [], lines = text.split(/\r?\n/); let meta = null;
+  for (const raw of lines) {
+    const l = raw.trim();
+    if (l.startsWith("#EXTINF")) {
+      const attr = k => (l.match(new RegExp(k + '="([^"]*)"')) || [])[1] || "";
+      meta = { title: l.slice(l.lastIndexOf(",") + 1).trim() || attr("tvg-name") || "Channel", cat: attr("group-title") || "Live TV", thumb: httpsOnly(attr("tvg-logo")) };
+    } else if (l && !l.startsWith("#") && meta) {
+      const url = httpsOnly(l);
+      if (url) out.push({ id: "t" + out.length.toString(36) + Date.now().toString(36), type: /\.(mp3|aac)(\?|$)/i.test(url) ? "radio" : "tv", title: meta.title.slice(0, 120), sub: "Live", cat: meta.cat.slice(0, 60), url, thumb: meta.thumb });
+      meta = null;
     }
-    requestAnimationFrame(frame);
+  }
+  return out;
+}
+function save(){ store.set("bs-mine", mine); pushState(); }
+
+// --- phone pairing
+let code = store.get("bs-code", "");
+if (!/^[a-z0-9]{4}$/.test(code)) { code = Math.random().toString(36).replace(/[^a-z0-9]/g,"").slice(2,6).padEnd(4,"x"); store.set("bs-code", code); }
+const link = transport(code);
+let phoneOn = false;
+function renderPhone(v){
+  const pairUrl = location.origin + "/#pair-" + code;
+  v.innerHTML = `<div class="panel" style="display:flex;gap:28px;flex-wrap:wrap;align-items:center;max-width:900px">
+    <div id="qr"></div>
+    <div style="flex:1 1 280px"><h2 style="font-size:30px">Use your phone as the remote</h2>
+      <p class="note" style="font-size:16px">Scan the code with your phone's camera. Or open <b>${esc(location.host)}/#remote</b> on your phone and type this code:</p>
+      <div style="font:700 44px system-ui;letter-spacing:.2em;color:var(--acc2)">${esc(code)}</div>
+      <p class="note">${phoneOn ? "Phone connected" : "Waiting for phone"}</p></div></div>`;
+  try { const q = qrcode(0, "M"); q.addData(pairUrl); q.make(); $("qr").innerHTML = q.createSvgTag({cellSize: 6, margin: 0, scalable: true}); } catch(e){}
+}
+
+// --- events
+document.querySelectorAll(".nav").forEach(b => b.onclick = () => { state.view = b.dataset.v; state.q = ""; $("q").value = ""; render(); $("main").scrollTo(0,0); });
+$("q").oninput = e => { state.q = e.target.value.trim(); render(); };
+$("view").addEventListener("click", e => {
+  const c = e.target.closest("[data-chip]"); if (c) { state.chip = c.dataset.chip; render(); return; }
+  const t = e.target.closest("[data-id]"); if (t) openItem(t.dataset.id);
+});
+
+// ======================= PLAYER =======================
+const v = $("src"), cv = $("screen"), ctx = cv.getContext("2d");
+let cur = null, hls = null, mode = "driver", modeAsked = false;
+function setMode(m){
+  mode = m === "passenger" ? "passenger" : "driver";
+  $("pMode").textContent = mode === "driver" ? "Driver: sound only" : "Passenger";
+  $("veil").classList.toggle("hide", !(cur && cur.type !== "radio" && mode === "driver"));
+  pushState();
+}
+function openItem(id, fromPhone){
+  const it = byId(id); if (!it) return;
+  if (!modeAsked && !fromPhone && it.type !== "radio") { pendingId = id; $("ask").classList.remove("hide"); return; }
+  start(it);
+}
+let pendingId = null;
+$("aPass").onclick = () => { modeAsked = true; $("ask").classList.add("hide"); setMode("passenger"); start(byId(pendingId)); };
+$("aDrv").onclick = () => { modeAsked = true; $("ask").classList.add("hide"); setMode("driver"); start(byId(pendingId)); };
+
+function start(it){
+  if (!it) return;
+  cur = it; $("player").classList.remove("hide"); $("pTitle").textContent = it.title;
+  $("msg").classList.add("hide");
+  $("art").classList.toggle("hide", it.type !== "radio");
+  if (it.type === "radio") { $("artThumb").outerHTML = thumbHTML(it).replace('class="thumb', 'id="artThumb" class="thumb'); $("artTitle").textContent = it.title; }
+  setMode(mode);
+  if (hls) { hls.destroy(); hls = null; }
+  v.removeAttribute("src");
+  const url = it.url;
+  if (/\.m3u8(\?|$)/i.test(url) && window.Hls && Hls.isSupported()) {
+    hls = new Hls({maxBufferLength: 20}); hls.loadSource(url); hls.attachMedia(v);
+    hls.on(Hls.Events.ERROR, (e, d) => { if (d.fatal) fail("This stream couldn't be played. It may be offline or block playback from other sites."); });
+  } else v.src = url;
+  const p = progress[it.id];
+  v.onloadedmetadata = () => { if (p && isFinite(v.duration) && p.t < v.duration - 5) v.currentTime = p.t; };
+  v.onerror = () => fail("This link couldn't be played. Check that it's a direct video, stream or radio link.");
+  play();
+  pushState();
+}
+function fail(t){ $("msg").innerHTML = `<div><h2>Can't play this</h2><p class="note">${esc(t)}</p></div>`; $("msg").classList.remove("hide"); }
+async function play(){
+  try { await v.play(); $("msg").classList.add("hide"); }
+  catch(e){ if (e.name === "NotAllowedError") { $("msg").innerHTML = '<div><button class="btn red" id="tapPlay" style="min-height:64px;font-size:20px">▶ Tap to play</button></div>'; $("msg").classList.remove("hide"); $("tapPlay").onclick = play; } }
+}
+function closePlayer(){
+  saveProgress(); v.pause(); if (hls) { hls.destroy(); hls = null; } v.removeAttribute("src"); v.load();
+  cur = null; $("player").classList.add("hide"); render(); pushState();
+}
+function saveProgress(){
+  if (cur && cur.type === "video" && isFinite(v.duration) && v.currentTime > 3) { progress[cur.id] = {t: v.currentTime, d: v.duration, at: Date.now()}; store.set("bs-progress", progress); }
+}
+setInterval(saveProgress, 10000);
+$("pClose").onclick = closePlayer;
+$("pPlay").onclick = () => v.paused ? play() : v.pause();
+$("pBack").onclick = () => v.currentTime = Math.max(0, v.currentTime - 10);
+$("pFwd").onclick = () => v.currentTime = v.currentTime + 10;
+$("seek").oninput = e => { if (isFinite(v.duration)) v.currentTime = v.duration * e.target.value / 1000; };
+$("vol").oninput = e => v.volume = e.target.value / 100;
+$("pMode").onclick = () => setMode(mode === "driver" ? "passenger" : "driver");
+["play","pause"].forEach(ev => v.addEventListener(ev, () => { $("pPlay").textContent = v.paused ? "▶" : "❚❚"; pushState(); }));
+["seeked","volumechange","loadedmetadata"].forEach(ev => v.addEventListener(ev, pushState));
+
+// draw frames from the hidden video onto the canvas
+new ResizeObserver(() => { const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); cv.width = r.width * d; cv.height = r.height * d; }).observe(cv);
+function frame(){
+  if (cur) {
+    const W = cv.width, H = cv.height;
+    ctx.filter = "none"; ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    if (cur.type !== "radio" && v.readyState >= 2 && v.videoWidth) {
+      const s = Math.min(W / v.videoWidth, H / v.videoHeight), w = v.videoWidth * s, h = v.videoHeight * s;
+      ctx.filter = mode === "driver" ? "blur(40px) brightness(.5)" : "none";
+      ctx.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
+    }
+    const live = !isFinite(v.duration);
+    $("seek").disabled = live;
+    if (!live && v.duration && document.activeElement !== $("seek")) $("seek").value = Math.round(1000 * v.currentTime / v.duration);
+    $("ptime").textContent = live ? "LIVE" : fmt(v.currentTime) + " / " + fmt(v.duration);
   }
   requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// --- remote commands from the phone
+link.on("hello", () => { phoneOn = true; if (state.view === "phone") render(); pushState(); });
+link.on("cmd", d => {
+  if (!d || typeof d !== "object") return;
+  if (d.do === "load") { if (d.mode) setMode(d.mode); modeAsked = true; openItem(String(d.id), true); }
+  if (d.do === "toggle") v.paused ? play() : v.pause();
+  if (d.do === "skip") v.currentTime = Math.max(0, v.currentTime + Number(d.by || 0));
+  if (d.do === "seek" && isFinite(v.duration)) v.currentTime = v.duration * Math.max(0, Math.min(1, Number(d.at) || 0));
+  if (d.do === "vol") v.volume = Math.max(0, Math.min(1, Number(d.v) || 0));
+  if (d.do === "mode") setMode(d.mode);
+  if (d.do === "close") closePlayer();
+});
+let pushT = 0;
+function pushState(){
+  clearTimeout(pushT);
+  pushT = setTimeout(() => link.emit("state", {
+    role: "car", id: cur?.id || "", title: cur?.title || "", playing: cur ? !v.paused : false,
+    t: Math.round(v.currentTime || 0), d: isFinite(v.duration) ? Math.round(v.duration) : 0, mode, vol: v.volume,
+    lib: all().slice(0, 60).map(x => ({id: x.id, title: x.title.slice(0, 60), type: x.type}))
+  }), 150);
+}
+setInterval(() => { if (cur && !v.paused) pushState(); }, 2000);
+
+render(); pushState();
+
 } else {
-  // ================= PHONE =================
-  $("car").classList.add("hide"); $("phone").classList.remove("hide");
-  let t = null, car = null, pending = null;
-  const mode = {v:"driver"};
-
-  function paintMode(){ $("m-pass").setAttribute("aria-pressed", mode.v === "passenger"); $("m-drv").setAttribute("aria-pressed", mode.v === "driver"); }
-  function send(d){ t?.emit("cmd", d); }
-
-  function connect(code){
-    code = String(code).toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,4);
-    if (code.length !== 4) return;
-    $("codebox").classList.add("hide");
-    t = transport(code);
-    $("plink").textContent = "Connecting to car " + code + "…";
-    t.on("_conn", ok => $("plink").textContent = ok ? "Paired with car " + code : "Reconnecting…");
-    t.onPeers(peers => {
-      const c = peers.find(p => !p.sameTab && p.presence?.role === "car");
-      if (!c) return; car = c.presence;
-      $("ptitle").textContent = car.title || "Nothing playing";
-      $("toggle").textContent = car.playing ? "Pause" : "Play";
-      if (car.d) $("seek").value = Math.round(1000 * car.t / car.d);
-      if (car.mode && car.mode !== mode.v) { mode.v = car.mode; paintMode(); }
-    });
-    setTimeout(() => t.emit("hello", {}), 800);
-    setInterval(() => t.emit("hello", {}), 15000);
-  }
-
-  $("lib").innerHTML = CLIPS.map(c => `<button class="clip" type="button" data-id="${c.id}"><span style="background:${c.c}"></span><span>${c.title}</span></button>`).join("");
-  $("lib").onclick = e => { const b = e.target.closest("button[data-id]"); if (!b) return; pending = b.dataset.id; $("ask").classList.remove("hide"); };
-  $("a-pass").onclick = () => { mode.v = "passenger"; paintMode(); $("ask").classList.add("hide"); send({do:"load", id:pending, mode:"passenger"}); };
-  $("a-drv").onclick = () => { mode.v = "driver"; paintMode(); $("ask").classList.add("hide"); send({do:"load", id:pending, mode:"driver"}); };
-  $("m-pass").onclick = () => { mode.v = "passenger"; paintMode(); send({do:"mode", mode:"passenger"}); };
-  $("m-drv").onclick = () => { mode.v = "driver"; paintMode(); send({do:"mode", mode:"driver"}); };
-  $("toggle").onclick = () => send({do:"toggle"});
-  $("back").onclick = () => send({do:"skip", by:-10});
-  $("fwd").onclick = () => send({do:"skip", by:10});
-  $("seek").onchange = e => send({do:"seek", at: e.target.value/1000});
-  $("vol").oninput = e => send({do:"vol", v: e.target.value/100});
-  $("codego").onclick = () => connect($("codein").value);
-
-  if (hash.startsWith("pair-")) connect(hash.slice(5));
-  else { $("codebox").classList.remove("hide"); $("plink").textContent = "Not paired"; }
+// ======================= PHONE =======================
+$("app").classList.add("hide"); $("phone").classList.remove("hide");
+let link = null, car = null, mode = "driver", pending = null;
+const paint = () => { $("rPass").setAttribute("aria-pressed", mode === "passenger"); $("rDrv").setAttribute("aria-pressed", mode === "driver"); };
+const send = d => link?.emit("cmd", d);
+function renderLib(){
+  const q = $("rq").value.trim().toLowerCase(), lib = (car?.lib || []).filter(x => !q || x.title.toLowerCase().includes(q));
+  $("rlib").innerHTML = lib.map(x => `<button class="rl" data-id="${esc(x.id)}"><span class="thumb" style="background:hsl(${[...x.title].reduce((h,c)=>(h*31+c.charCodeAt(0))%360,0)} 35% 25%)">${esc(x.type === "tv" ? "LIVE" : x.type === "radio" ? "RADIO" : "▶")}</span><span>${esc(x.title)}</span></button>`).join("") || '<p class="note">Waiting for the car…</p>';
+}
+function connect(c){
+  c = String(c).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4); if (c.length !== 4) return;
+  $("codebox").classList.add("hide");
+  link = transport(c);
+  link.on("_conn", ok => $("plink").textContent = ok ? "Paired with car " + c : "Reconnecting…");
+  link.on("state", s => {
+    if (!s || s.role !== "car") return; car = s;
+    $("rnow").textContent = s.title || "Nothing playing";
+    $("rPlay").textContent = s.playing ? "Pause" : "Play";
+    $("rseek").disabled = !s.d; if (s.d) $("rseek").value = Math.round(1000 * s.t / s.d);
+    if (s.mode && s.mode !== mode) { mode = s.mode; paint(); }
+    renderLib();
+  });
+  setTimeout(() => link.emit("hello", {}), 600); setInterval(() => link.emit("hello", {}), 15000);
+}
+$("rlib").onclick = e => { const b = e.target.closest("[data-id]"); if (b) send({do: "load", id: b.dataset.id, mode}); };
+$("rq").oninput = renderLib;
+$("rPass").onclick = () => { mode = "passenger"; paint(); send({do: "mode", mode}); };
+$("rDrv").onclick = () => { mode = "driver"; paint(); send({do: "mode", mode}); };
+$("rPlay").onclick = () => send({do: "toggle"});
+$("rBack").onclick = () => send({do: "skip", by: -10});
+$("rFwd").onclick = () => send({do: "skip", by: 10});
+$("rStop").onclick = () => send({do: "close"});
+$("rseek").onchange = e => send({do: "seek", at: e.target.value / 1000});
+$("rvol").oninput = e => send({do: "vol", v: e.target.value / 100});
+$("codego").onclick = () => connect($("codein").value);
+renderLib();
+if (hash.startsWith("pair-")) connect(hash.slice(5)); else { $("codebox").classList.remove("hide"); }
 }
 }
 </script>
