@@ -202,6 +202,7 @@ svg.i{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke
 
 <script src="/qrcode.js"></script>
 <script src="/hls.min.js"></script>
+<script src="/mpegts.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -238,7 +239,9 @@ const SAMPLES = [
 let mine = store.get("bs-mine", []);           // user-added items
 let progress = store.get("bs-progress", {});   // id -> {t,d,at}
 let sent = [];                                 // phone uploads this session
-const all = () => [...sent, ...SAMPLES, ...mine];
+let portalCh = store.get("bs-portal-ch", []);  // channels from a MAC portal
+let portalCfg = store.get("bs-portal", null);   // {portal, mac}
+const all = () => [...sent, ...SAMPLES, ...mine, ...portalCh];
 const byId = id => all().find(x => x.id === id);
 const state = { view:"home", chip:"All", q:"" };
 
@@ -307,6 +310,13 @@ function renderMine(v){
       <div class="rowf"><input id="mUrl" type="url" placeholder="https://…/playlist.m3u"><button class="btn red" id="mGo" style="flex:0 0 auto">Import</button></div>
       <p class="note" id="mMsg"></p>
     </div>
+    <div class="panel"><h2>MAC portal</h2>
+      <p class="note">For IPTV providers that sign in with a portal address and MAC address (Stalker or MAG portals), like the iSTB app. Use only a subscription you pay for.</p>
+      <div class="rowf"><input id="pUrl" type="url" placeholder="Portal address, e.g. http://example.com" value="${esc(portalCfg?.portal || "")}"></div>
+      <div class="rowf"><input id="pMac" type="text" placeholder="MAC address, e.g. 00:1A:79:12:34:56" autocomplete="off" value="${esc(portalCfg?.mac || "")}"></div>
+      <div class="rowf" style="flex:none"><button class="btn red" id="pGo" style="flex:0 0 auto">${portalCh.length ? "Reload channels" : "Load channels"}</button>${portalCh.length ? '<button class="btn" id="pDel" style="flex:0 0 auto">Remove portal</button>' : ""}</div>
+      <p class="note" id="pMsg">${portalCh.length ? esc(portalCh.length + " channels loaded. Find them in Live TV.") : ""}</p>
+    </div>
     <div class="panel"><h2>Your media (${mine.length})</h2>
       ${mine.length ? `<div class="rowf" style="flex:none"><button class="btn" id="clearAll" style="flex:0 0 auto">Remove all</button></div>` : ""}
       <div class="list">${mine.slice(0, 300).map(x => `<div class="li"><span>${esc(x.title)} <i class="note">· ${esc(x.cat || x.type)}</i></span><button class="btn" data-del="${esc(x.id)}">Remove</button></div>`).join("") || '<p class="note">Nothing added yet.</p>'}</div>
@@ -333,6 +343,21 @@ function renderMine(v){
       $("mMsg") && ($("mMsg").textContent = `Added ${fresh.length} channels.`);
     } catch(e) { $("mMsg").textContent = "Couldn't import: " + (e.message || "error").slice(0, 160); }
   };
+  $("pGo").onclick = async () => {
+    const portal = $("pUrl").value.trim(), mac = $("pMac").value.trim();
+    if (!portal || !mac) { $("pMsg").textContent = "Enter the portal address and the MAC address."; return; }
+    $("pMsg").textContent = "Signing in and loading channels… this can take up to a minute.";
+    $("pGo").disabled = true;
+    try {
+      const r = await fetch("/api/portal/channels", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({portal, mac})});
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "Couldn't load channels.");
+      portalCfg = {portal, mac}; store.set("bs-portal", portalCfg);
+      portalCh = j.channels.map(c => ({id: "pc" + c.id, type: "tv", title: c.name, sub: "Live", cat: c.genre, thumb: c.logo, cmd: c.cmd}));
+      store.set("bs-portal-ch", portalCh); pushState(); render();
+    } catch(e) { $("pMsg").textContent = "Couldn't load: " + String(e.message || e).slice(0, 180); $("pGo").disabled = false; }
+  };
+  $("pDel") && ($("pDel").onclick = () => { portalCh = []; portalCfg = null; store.set("bs-portal-ch", []); store.set("bs-portal", null); pushState(); render(); });
   v.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { mine = mine.filter(x => x.id !== b.dataset.del); save(); render(); });
   $("clearAll") && ($("clearAll").onclick = () => { if ($("clearAll").dataset.sure) { mine = []; save(); render(); } else { $("clearAll").dataset.sure = 1; $("clearAll").textContent = "Tap again to remove all"; } });
 }
@@ -345,8 +370,8 @@ function parseM3U(text){
       const attr = k => (l.match(new RegExp(k + '="([^"]*)"')) || [])[1] || "";
       meta = { title: l.slice(l.lastIndexOf(",") + 1).trim() || attr("tvg-name") || "Channel", cat: attr("group-title") || "Live TV", thumb: httpsOnly(attr("tvg-logo")) };
     } else if (l && !l.startsWith("#") && meta) {
-      const url = httpsOnly(l);
-      if (url) out.push({ id: "t" + out.length.toString(36) + Date.now().toString(36), type: /\.(mp3|aac)(\?|$)/i.test(url) ? "radio" : "tv", title: meta.title.slice(0, 120), sub: "Live", cat: meta.cat.slice(0, 60), url, thumb: meta.thumb });
+      const url = httpsOnly(l) || (/^\/api\/relay\?/.test(l) ? l : "");
+      if (url) out.push({ id: "t" + out.length.toString(36) + Date.now().toString(36), type: /\.(mp3|aac)(\?|$)|[?&]k=audio/i.test(url) ? "radio" : "tv", title: meta.title.slice(0, 120), sub: "Live", cat: meta.cat.slice(0, 60), url, thumb: meta.thumb });
       meta = null;
     }
   }
@@ -380,7 +405,7 @@ $("view").addEventListener("click", e => {
 
 // ======================= PLAYER =======================
 const v = $("src"), cv = $("screen"), ctx = cv.getContext("2d");
-let cur = null, hls = null, mode = "driver", modeAsked = false;
+let cur = null, hls = null, ts = null, mode = "driver", modeAsked = false, startSeq = 0;
 function setMode(m){
   mode = m === "passenger" ? "passenger" : "driver";
   $("pMode").textContent = mode === "driver" ? "Driver: sound only" : "Passenger";
@@ -403,18 +428,39 @@ function start(it){
   $("art").classList.toggle("hide", it.type !== "radio");
   if (it.type === "radio") { $("artThumb").outerHTML = thumbHTML(it).replace('class="thumb', 'id="artThumb" class="thumb'); $("artTitle").textContent = it.title; }
   setMode(mode);
+  teardown();
+  const seq = ++startSeq;
+  if (it.cmd) {
+    $("msg").innerHTML = '<div><h2>Loading channel…</h2></div>'; $("msg").classList.remove("hide");
+    fetch("/api/portal/link", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({portal: portalCfg?.portal, mac: portalCfg?.mac, cmd: it.cmd})})
+      .then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error); return j; }))
+      .then(j => { if (seq === startSeq && cur === it) { $("msg").classList.add("hide"); attach(j.url, j.kind); } })
+      .catch(e => { if (seq === startSeq) fail(String(e.message || "This channel couldn't be loaded.")); });
+  } else {
+    const k = (it.url.match(/[?&]k=(hls|ts|file|audio)/) || [])[1];
+    attach(it.url, k === "audio" ? "file" : k || (/\.m3u8(\?|$)/i.test(it.url) ? "hls" : /\.ts(\?|$)/i.test(it.url) ? "ts" : "file"));
+  }
+  pushState();
+}
+function teardown(){
   if (hls) { hls.destroy(); hls = null; }
+  if (ts) { try { ts.destroy(); } catch(e){} ts = null; }
   v.removeAttribute("src");
-  const url = it.url;
-  if (/\.m3u8(\?|$)/i.test(url) && window.Hls && Hls.isSupported()) {
+}
+function attach(url, kind){
+  const it = cur;
+  if (kind === "hls" && window.Hls && Hls.isSupported()) {
     hls = new Hls({maxBufferLength: 20}); hls.loadSource(url); hls.attachMedia(v);
     hls.on(Hls.Events.ERROR, (e, d) => { if (d.fatal) fail("This stream couldn't be played. It may be offline or block playback from other sites."); });
+  } else if (kind === "ts" && window.mpegts && mpegts.isSupported()) {
+    ts = mpegts.createPlayer({type: "mpegts", isLive: true, url: new URL(url, location.href).href}, {enableWorker: true, liveBufferLatencyChasing: true, lazyLoad: false});
+    ts.attachMediaElement(v); ts.load();
+    ts.on(mpegts.Events.ERROR, () => fail("This channel couldn't be played. It may be offline right now."));
   } else v.src = url;
   const p = progress[it.id];
   v.onloadedmetadata = () => { if (p && isFinite(v.duration) && p.t < v.duration - 5) v.currentTime = p.t; };
-  v.onerror = () => fail("This link couldn't be played. Check that it's a direct video, stream or radio link.");
+  v.onerror = () => { if (!hls && !ts) fail("This link couldn't be played. Check that it's a direct video, stream or radio link."); };
   play();
-  pushState();
 }
 function fail(t){ $("msg").innerHTML = `<div><h2>Can't play this</h2><p class="note">${esc(t)}</p></div>`; $("msg").classList.remove("hide"); }
 async function play(){
@@ -422,7 +468,7 @@ async function play(){
   catch(e){ if (e.name === "NotAllowedError") { $("msg").innerHTML = '<div><button class="btn red" id="tapPlay" style="min-height:64px;font-size:20px">▶ Tap to play</button></div>'; $("msg").classList.remove("hide"); $("tapPlay").onclick = play; } }
 }
 function closePlayer(){
-  saveProgress(); v.pause(); if (hls) { hls.destroy(); hls = null; } v.removeAttribute("src"); v.load();
+  saveProgress(); v.pause(); startSeq++; teardown(); v.load();
   cur = null; $("player").classList.add("hide"); render(); pushState();
 }
 function saveProgress(){

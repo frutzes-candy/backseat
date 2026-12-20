@@ -5,6 +5,7 @@ const path = require("path");
 const { WebSocketServer } = require("ws");
 const dns = require("dns").promises;
 const net = require("net");
+const portal = require("./portal");
 
 // Fetch an IPTV playlist (M3U text only) for the car, since most providers block browser requests.
 function privateIp(ip) {
@@ -23,7 +24,7 @@ async function playlist(req, res, target) {
     for (;;) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > 5e6) { reader.cancel(); throw new Error("Playlist is larger than 5 MB."); } parts.push(value); }
     const text = Buffer.concat(parts).toString("utf8");
     if (!text.includes("#EXTINF") && !text.includes("#EXTM3U")) throw new Error("That link isn't an M3U playlist.");
-    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }); res.end(text);
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }); res.end(portal.relayHttpLines(text));
   } catch (e) {
     res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" }); res.end(String(e.message || "Couldn't load that playlist.").slice(0, 200));
   }
@@ -91,6 +92,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/api/playlist") return playlist(req, res, url.searchParams.get("url") || "");
   if (url.pathname === "/api/upload") return upload(req, res, url);
+  if (url.pathname === "/api/relay" || url.pathname.startsWith("/api/portal/")) return portal.handle(req, res, url);
   if (url.pathname.startsWith("/u/")) {
     const n = url.pathname.slice(3);
     if (!/^[a-f0-9]{24}\.(mp4|mov|webm|m4v)$/.test(n)) { res.writeHead(404); return res.end(); }

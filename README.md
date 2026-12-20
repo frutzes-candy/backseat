@@ -4,6 +4,7 @@ A car-screen video player for a car's web browser, with a phone as the remote.
 
 - Open the site on the car screen and tap around: Home, Videos, Live TV, Radio and My media, with search and category chips.
 - **My media** takes your own links (.mp4, .m3u8 HLS streams, radio streams) and imports IPTV playlists (M3U). They're saved in the car's browser.
+- **MAC portal** (in My media) signs in to Stalker/MAG IPTV portals with a portal address and MAC address, loads the channel list into Live TV and plays channels through the server.
 - Before a video plays, it asks who's watching. **I'm driving** blurs the picture and plays sound only.
 - **Phone remote** (bottom of the sidebar) shows a QR code. Scan it to control the car from your phone, send a video link to the car, or play a video from your phone's camera roll. Phone videos are stored on the server for 6 hours, then deleted.
 
@@ -30,7 +31,9 @@ On the free plan, the site goes to sleep after about 15 minutes with no visitors
 
 ## Files
 
-- `server.js`: serves the site and relays messages between the car and the phone, grouped by pairing code
+- `server.js`: serves the site, relays messages between the car and the phone, handles phone uploads and playlist imports
+- `portal.js`: MAC portal sign-in, channel list, play links, and the signed stream relay (plain-http streams can't play on a secure page otherwise)
+- `public/mpegts.js`: mpegts.js for live MPEG-TS channels (Apache 2.0)
 - `public/index.html`: the car screen and the phone remote, in one page
 - `public/clip1.mp4`, `public/clip2.mp4`: sample test clips
 - `public/qrcode.js`: QR code generator (MIT license, Kazuhiko Arase)
@@ -43,3 +46,7 @@ On the free plan, the site goes to sleep after about 15 minutes with no visitors
 - Video is drawn onto a canvas from a hidden player. It hasn't been tested in a moving car, and the car maker can change browser behavior in any update.
 - There are no accounts or payments yet.
 - Don't stream YouTube or other services' videos through your own player without permission, because that breaks their terms.
+
+## Bandwidth
+
+Portal channels and plain-http playlist channels stream through your server, so they use your hosting bandwidth. Render's free plan includes a monthly limit; heavy viewing may need a paid plan.
