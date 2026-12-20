@@ -33,24 +33,72 @@ const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, "public");
 const TYPES = { ".jpg": "image/jpeg", ".html": "text/html; charset=utf-8", ".mp4": "video/mp4", ".js": "text/javascript", ".css": "text/css", ".png": "image/png" };
 
-const server = http.createServer((req, res) => {
-  const url = new URL(req.url, "http://x");
-  if (url.pathname === "/api/playlist") return playlist(req, res, url.searchParams.get("url") || "");
-  let file = path.normalize(path.join(PUBLIC, url.pathname === "/" ? "index.html" : url.pathname));
-  if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
+// Phone uploads: short-lived video files, only for a pairing code whose car is connected.
+const os = require("os");
+const crypto = require("crypto");
+const UPLOADS = path.join(os.tmpdir(), "backseat-uploads");
+fs.mkdirSync(UPLOADS, { recursive: true });
+const MAX_UPLOAD = 1024 * 1024 * 1024; // 1 GB
+const KEEP_MS = 6 * 3600 * 1000;       // files are deleted after 6 hours
+const VIDEO_EXT = { "video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm", "video/x-m4v": ".m4v" };
+
+function upload(req, res, url) {
+  const room = rooms.get((url.searchParams.get("room") || "").toLowerCase());
+  const type = (req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+  const len = parseInt(req.headers["content-length"] || "0", 10);
+  const fail = (code, msg) => { res.writeHead(code, { "Content-Type": "text/plain; charset=utf-8" }); res.end(msg); };
+  if (req.method !== "POST") return fail(405, "Use POST.");
+  if (!room || !room.clients.size) return fail(409, "The car isn't connected. Open Backseat on the car screen first.");
+  if (!VIDEO_EXT[type]) return fail(415, "Pick a video file (MP4, MOV or WebM).");
+  if (len > MAX_UPLOAD) return fail(413, "That video is larger than 1 GB.");
+  const name = crypto.randomBytes(12).toString("hex") + VIDEO_EXT[type];
+  const file = path.join(UPLOADS, name);
+  const out = fs.createWriteStream(file);
+  let size = 0, done = false;
+  req.on("data", c => { size += c.length; if (size > MAX_UPLOAD && !done) { done = true; req.destroy(); out.destroy(); fs.rm(file, () => {}); } });
+  req.pipe(out);
+  out.on("finish", () => { if (done) return; done = true; res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ url: "/u/" + name })); });
+  out.on("error", () => { if (done) return; done = true; fs.rm(file, () => {}); fail(500, "Upload failed."); });
+  req.on("aborted", () => { done = true; out.destroy(); fs.rm(file, () => {}); });
+}
+setInterval(() => {
+  fs.readdir(UPLOADS, (e, names) => (names || []).forEach(n => {
+    const f = path.join(UPLOADS, n);
+    fs.stat(f, (e2, st) => { if (st && Date.now() - st.mtimeMs > KEEP_MS) fs.rm(f, () => {}); });
+  }));
+}, 10 * 60 * 1000);
+
+const MEDIA = { ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".m4v": "video/x-m4v" };
+function sendFile(req, res, file) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404); return res.end("Not found"); }
-    const type = TYPES[path.extname(file)] || "application/octet-stream";
+    const ext = path.extname(file).toLowerCase();
+    const type = TYPES[ext] || MEDIA[ext] || "application/octet-stream";
     const range = req.headers.range;
-    if (range && type === "video/mp4") { // video seeking needs byte ranges
+    if (range && MEDIA[ext]) { // video seeking needs byte ranges
       const [s, e] = range.replace("bytes=", "").split("-");
-      const start = parseInt(s, 10) || 0, end = e ? parseInt(e, 10) : st.size - 1;
+      const start = parseInt(s, 10) || 0, end = Math.min(e ? parseInt(e, 10) : st.size - 1, st.size - 1);
+      if (start > end) { res.writeHead(416, { "Content-Range": `bytes */${st.size}` }); return res.end(); }
       res.writeHead(206, { "Content-Type": type, "Content-Range": `bytes ${start}-${end}/${st.size}`, "Accept-Ranges": "bytes", "Content-Length": end - start + 1 });
       return fs.createReadStream(file, { start, end }).pipe(res);
     }
     res.writeHead(200, { "Content-Type": type, "Content-Length": st.size, "Accept-Ranges": "bytes" });
     fs.createReadStream(file).pipe(res);
   });
+}
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, "http://x");
+  if (url.pathname === "/api/playlist") return playlist(req, res, url.searchParams.get("url") || "");
+  if (url.pathname === "/api/upload") return upload(req, res, url);
+  if (url.pathname.startsWith("/u/")) {
+    const n = url.pathname.slice(3);
+    if (!/^[a-f0-9]{24}\.(mp4|mov|webm|m4v)$/.test(n)) { res.writeHead(404); return res.end(); }
+    return sendFile(req, res, path.join(UPLOADS, n));
+  }
+  const file = path.normalize(path.join(PUBLIC, url.pathname === "/" ? "index.html" : url.pathname));
+  if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
+  sendFile(req, res, file);
 });
 
 // rooms: code -> { clients:Set, state:last car state }

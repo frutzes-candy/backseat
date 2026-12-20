@@ -5,7 +5,7 @@ A car-screen video player for a car's web browser, with a phone as the remote.
 - Open the site on the car screen and tap around: Home, Videos, Live TV, Radio and My media, with search and category chips.
 - **My media** takes your own links (.mp4, .m3u8 HLS streams, radio streams) and imports IPTV playlists (M3U). They're saved in the car's browser.
 - Before a video plays, it asks who's watching. **I'm driving** blurs the picture and plays sound only.
-- **Phone remote** (bottom of the sidebar) shows a QR code. Scan it to control the car from your phone.
+- **Phone remote** (bottom of the sidebar) shows a QR code. Scan it to control the car from your phone, send a video link to the car, or play a video from your phone's camera roll. Phone videos are stored on the server for 6 hours, then deleted.
 
 ## Run it on a computer
 

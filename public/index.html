@@ -184,6 +184,16 @@ svg.i{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke
     <div class="ctrl"><button class="btn" id="rStop">Close player</button></div>
   </div>
   <div class="panel">
+    <strong>Send to the car</strong>
+    <p class="note" style="margin:4px 0 10px">Paste a direct video, stream or radio link. YouTube links won't play.</p>
+    <input id="rlink" type="url" placeholder="https://…" aria-label="Video link">
+    <div class="ctrl"><button class="btn red" id="rlinkGo">Play link on car</button></div>
+    <p class="note" style="margin:16px 0 6px">Or play a video from your phone. It's sent to the car and deleted after 6 hours.</p>
+    <input id="rfile" type="file" accept="video/*" class="hide">
+    <div class="ctrl"><button class="btn" id="rfileGo">Choose a video</button></div>
+    <p class="note" id="rup" style="margin:8px 0 0"></p>
+  </div>
+  <div class="panel">
     <strong>On the car</strong>
     <input id="rq" type="search" placeholder="Search" style="margin-top:10px" aria-label="Search the car's library">
     <div id="rlib"></div>
@@ -227,7 +237,8 @@ const SAMPLES = [
 ];
 let mine = store.get("bs-mine", []);           // user-added items
 let progress = store.get("bs-progress", {});   // id -> {t,d,at}
-const all = () => [...SAMPLES, ...mine];
+let sent = [];                                 // phone uploads this session
+const all = () => [...sent, ...SAMPLES, ...mine];
 const byId = id => all().find(x => x.id === id);
 const state = { view:"home", chip:"All", q:"" };
 
@@ -459,7 +470,23 @@ link.on("cmd", d => {
   if (d.do === "vol") v.volume = Math.max(0, Math.min(1, Number(d.v) || 0));
   if (d.do === "mode") setMode(d.mode);
   if (d.do === "close") closePlayer();
+  if (d.do === "play-url") playFromPhone(d);
 });
+function playFromPhone(d){
+  const raw = String(d.url || "");
+  const isUpload = /^\/u\/[a-f0-9]{24}\.(mp4|mov|webm|m4v)$/.test(raw);
+  const url = isUpload ? raw : httpsOnly(raw);
+  if (!url) return;
+  const type = /\.m3u8(\?|$)/i.test(url) ? "tv" : /\.(mp3|aac|ogg)(\?|$)/i.test(url) ? "radio" : "video";
+  const name = String(d.title || "").slice(0, 120) || decodeURIComponent(url.split("?")[0].split("/").pop() || "Video from phone");
+  let it = all().find(x => x.url === url);
+  if (!it) {
+    it = {id: (isUpload ? "u" : "p") + Date.now().toString(36), type, title: name, sub: "From phone", url, cat: "From phone"};
+    if (isUpload) sent.unshift(it); else { mine.unshift(it); store.set("bs-mine", mine); }
+  }
+  if (d.mode) setMode(d.mode);
+  modeAsked = true; openItem(it.id, true);
+}
 let pushT = 0;
 function pushState(){
   clearTimeout(pushT);
@@ -476,7 +503,7 @@ render(); pushState();
 } else {
 // ======================= PHONE =======================
 $("app").classList.add("hide"); $("phone").classList.remove("hide");
-let link = null, car = null, mode = "driver", pending = null;
+let link = null, car = null, mode = "driver", pending = null, roomCode = "";
 const paint = () => { $("rPass").setAttribute("aria-pressed", mode === "passenger"); $("rDrv").setAttribute("aria-pressed", mode === "driver"); };
 const send = d => link?.emit("cmd", d);
 function renderLib(){
@@ -486,6 +513,7 @@ function renderLib(){
 function connect(c){
   c = String(c).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4); if (c.length !== 4) return;
   $("codebox").classList.add("hide");
+  roomCode = c;
   link = transport(c);
   link.on("_conn", ok => $("plink").textContent = ok ? "Paired with car " + c : "Reconnecting…");
   link.on("state", s => {
@@ -509,6 +537,30 @@ $("rStop").onclick = () => send({do: "close"});
 $("rseek").onchange = e => send({do: "seek", at: e.target.value / 1000});
 $("rvol").oninput = e => send({do: "vol", v: e.target.value / 100});
 $("codego").onclick = () => connect($("codein").value);
+$("rlinkGo").onclick = () => {
+  const u = $("rlink").value.trim();
+  if (!/^https?:\/\//i.test(u)) { $("rup").textContent = "Paste a link that starts with https://"; return; }
+  if (/youtu\.?be/i.test(u)) { $("rup").textContent = "YouTube links can't play here. Use a direct video or stream link."; return; }
+  send({do: "play-url", url: u, mode}); $("rup").textContent = "Sent to the car."; $("rlink").value = "";
+};
+$("rfileGo").onclick = () => { if (!link) { $("rup").textContent = "Pair with the car first."; return; } $("rfile").click(); };
+$("rfile").onchange = () => {
+  const f = $("rfile").files[0]; if (!f) return;
+  const type = f.type || (/\.mov$/i.test(f.name) ? "video/quicktime" : "video/mp4");
+  const x = new XMLHttpRequest();
+  x.open("POST", "/api/upload?room=" + encodeURIComponent(roomCode));
+  x.setRequestHeader("Content-Type", type);
+  $("rfileGo").disabled = true;
+  x.upload.onprogress = e => { if (e.lengthComputable) $("rup").textContent = "Sending… " + Math.round(e.loaded / e.total * 100) + "%"; };
+  x.onload = () => {
+    $("rfileGo").disabled = false; $("rfile").value = "";
+    if (x.status !== 200) { $("rup").textContent = x.responseText || "Upload failed."; return; }
+    try { const r = JSON.parse(x.responseText); send({do: "play-url", url: r.url, title: f.name.replace(/\.[^.]+$/, ""), mode}); $("rup").textContent = "Playing on the car."; }
+    catch(e){ $("rup").textContent = "Upload failed."; }
+  };
+  x.onerror = () => { $("rfileGo").disabled = false; $("rup").textContent = "Upload failed. Check your connection."; };
+  x.send(f);
+};
 renderLib();
 if (hash.startsWith("pair-")) connect(hash.slice(5)); else { $("codebox").classList.remove("hide"); }
 }
