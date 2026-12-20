@@ -308,6 +308,7 @@ function renderMine(v){
     <div class="panel"><h2>Import an IPTV playlist</h2>
       <p class="note">Paste an M3U playlist link from your provider. Channels show up in Live TV, grouped by category.</p>
       <div class="rowf"><input id="mUrl" type="url" placeholder="https://…/playlist.m3u"><button class="btn red" id="mGo" style="flex:0 0 auto">Import</button></div>
+      <div class="rowf" style="flex:none"><button class="btn" id="mFree" style="flex:0 0 auto">Add free TV channels (Free-TV/IPTV)</button></div>
       <p class="note" id="mMsg"></p>
     </div>
     <div class="panel"><h2>MAC portal</h2>
@@ -358,6 +359,7 @@ function renderMine(v){
     } catch(e) { $("pMsg").textContent = "Couldn't load: " + String(e.message || e).slice(0, 400); $("pGo").disabled = false; }
   };
   $("pDel") && ($("pDel").onclick = () => { portalCh = []; portalCfg = null; store.set("bs-portal-ch", []); store.set("bs-portal", null); pushState(); render(); });
+  $("mFree").onclick = () => { $("mUrl").value = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"; $("mGo").click(); };
   v.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { mine = mine.filter(x => x.id !== b.dataset.del); save(); render(); });
   $("clearAll") && ($("clearAll").onclick = () => { if ($("clearAll").dataset.sure) { mine = []; save(); render(); } else { $("clearAll").dataset.sure = 1; $("clearAll").textContent = "Tap again to remove all"; } });
 }
@@ -370,7 +372,7 @@ function parseM3U(text){
       const attr = k => (l.match(new RegExp(k + '="([^"]*)"')) || [])[1] || "";
       meta = { title: l.slice(l.lastIndexOf(",") + 1).trim() || attr("tvg-name") || "Channel", cat: attr("group-title") || "Live TV", thumb: httpsOnly(attr("tvg-logo")) };
     } else if (l && !l.startsWith("#") && meta) {
-      const url = httpsOnly(l) || (/^\/api\/relay\?/.test(l) ? l : "");
+      const url = /youtu\.?be/i.test(l) ? "" : (httpsOnly(l) || (/^\/api\/relay\?/.test(l) ? l : ""));
       if (url) out.push({ id: "t" + out.length.toString(36) + Date.now().toString(36), type: /\.(mp3|aac)(\?|$)|[?&]k=audio/i.test(url) ? "radio" : "tv", title: meta.title.slice(0, 120), sub: "Live", cat: meta.cat.slice(0, 60), url, thumb: meta.thumb });
       meta = null;
     }
